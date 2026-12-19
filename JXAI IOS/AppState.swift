@@ -316,6 +316,36 @@ final class AppState {
         persistConversations()
     }
 
+    func editAndResendUserMessage(_ messageID: UUID, with replacementText: String) {
+        guard !isGenerating, !isLoadingModel else { return }
+        let content = replacementText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !content.isEmpty else { return }
+        guard !needsModelReload else {
+            errorMessage = "Apply the pending inference settings before starting a new response."
+            return
+        }
+        guard let model = activeModel else {
+            errorMessage = "Choose and load a downloaded model before sending a message."
+            return
+        }
+        guard var conversation = currentConversation,
+              let messageIndex = conversation.messages.firstIndex(where: {
+                  $0.id == messageID && $0.role == .user
+              }) else {
+            return
+        }
+
+        conversation.messages[messageIndex].content = content
+        conversation.messages = Array(conversation.messages.prefix(messageIndex + 1))
+        conversation.messages.append(ChatMessage(role: .assistant, content: ""))
+        conversation.modelID = model.id
+        conversation.updatedAt = Date()
+        update(conversation)
+        UserDefaults.standard.set(conversation.id.uuidString, forKey: "activeConversationID")
+        persistConversations()
+        beginGeneration(for: conversation, using: model)
+    }
+
     func regenerateLastResponse() {
         guard !isGenerating, !needsModelReload,
               let model = activeModel,

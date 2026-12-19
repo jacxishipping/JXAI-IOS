@@ -333,7 +333,14 @@ struct ChatView: View {
                                     message: message,
                                     isLastAssistant: conversation.messages.last?.id == message.id,
                                     isGenerating: appState.isGenerating,
-                                    onRegenerate: appState.regenerateLastResponse
+                                    canEditUserMessage: !appState.isGenerating
+                                        && !appState.isLoadingModel
+                                        && appState.activeModel != nil
+                                        && !appState.needsModelReload,
+                                    onRegenerate: appState.regenerateLastResponse,
+                                    onEditAndResend: { messageID, replacementText in
+                                        appState.editAndResendUserMessage(messageID, with: replacementText)
+                                    }
                                 )
                                 .id(message.id)
                             }

@@ -5,10 +5,71 @@ struct MessageBubble: View {
     let message: ChatMessage
     let isLastAssistant: Bool
     let isGenerating: Bool
+    let canEditUserMessage: Bool
     let onRegenerate: () -> Void
+    let onEditAndResend: (UUID, String) -> Void
 
     @State private var copyConfirmationID: UUID?
     @State private var copyFeedbackCount = 0
+    @State private var isEditingUserMessage = false
+    @State private var editDraft = ""
+    @FocusState private var isUserMessageEditorFocused: Bool
+
+    private var userMessageBubble: some View {
+        HStack {
+            Spacer(minLength: 44)
+            VStack(alignment: .trailing, spacing: 8) {
+                if isEditingUserMessage {
+                    TextField("Edit message", text: $editDraft, axis: .vertical)
+                        .font(.body)
+                        .foregroundStyle(.white)
+                        .tint(.white)
+                        .lineLimit(1...8)
+                        .textFieldStyle(.plain)
+                        .submitLabel(.send)
+                        .focused($isUserMessageEditorFocused)
+                        .onSubmit(resendEditedUserMessage)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(Color.primary.opacity(0.88), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .accessibilityLabel("Edit your message")
+
+                    HStack(spacing: 14) {
+                        Button("Cancel", action: cancelEditingUserMessage)
+                            .foregroundStyle(.secondary)
+
+                        Button(action: resendEditedUserMessage) {
+                            Label("Resend", systemImage: "arrow.up")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .disabled(editDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 4)
+                } else {
+                    Text(message.content)
+                        .font(.body)
+                        .foregroundStyle(.white)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(Color.primary.opacity(0.88), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .accessibilityLabel("You: \(message.content)")
+
+                    if canEditUserMessage {
+                        Button(action: beginEditingUserMessage) {
+                            Label("Edit", systemImage: "pencil")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Edit this message and regenerate the response")
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
 
     private var markdownContent: AttributedString {
         (try? AttributedString(markdown: message.content)) ?? AttributedString(message.content)
@@ -16,18 +77,7 @@ struct MessageBubble: View {
 
     var body: some View {
         if message.role == .user {
-            HStack {
-                Spacer(minLength: 44)
-                Text(message.content)
-                    .font(.body)
-                    .foregroundStyle(.white)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(Color.primary.opacity(0.88), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("You: \(message.content)")
+            userMessageBubble
         } else {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "cpu")
@@ -91,6 +141,31 @@ struct MessageBubble: View {
             }
             .accessibilityElement(children: .contain)
         }
+    }
+
+    private func beginEditingUserMessage() {
+        editDraft = message.content
+        isEditingUserMessage = true
+        Task { @MainActor in
+            await Task.yield()
+            guard isEditingUserMessage else { return }
+            isUserMessageEditorFocused = true
+        }
+    }
+
+    private func cancelEditingUserMessage() {
+        isEditingUserMessage = false
+        editDraft = ""
+        isUserMessageEditorFocused = false
+    }
+
+    private func resendEditedUserMessage() {
+        let content = editDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !content.isEmpty else { return }
+        isEditingUserMessage = false
+        editDraft = ""
+        isUserMessageEditorFocused = false
+        onEditAndResend(message.id, content)
     }
 
     private func copyResponse() {
