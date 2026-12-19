@@ -116,6 +116,17 @@ struct ChatView: View {
         return ([conversation.title] + messages).joined(separator: "\n\n")
     }
 
+    private func markdownTranscript(for conversation: ChatConversation) -> String {
+        let messages = conversation.messages.compactMap { message -> String? in
+            guard !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return nil
+            }
+            let speaker = message.role == .user ? "User" : "Assistant"
+            return "## \(speaker)\n\n\(message.content)"
+        }
+        return (["# \(conversation.title)"] + messages).joined(separator: "\n\n") + "\n"
+    }
+
     private var chatHeader: some View {
         HStack(spacing: 12) {
             Image(systemName: "cpu.fill")
@@ -163,14 +174,22 @@ struct ChatView: View {
             .accessibilityLabel("Inference settings")
 
             Menu {
-                if let conversation = appState.currentConversation,
-                   let transcript = transcript(for: conversation) {
+                if let conversation = appState.currentConversation {
+                    if let transcript = transcript(for: conversation) {
+                        ShareLink(
+                            item: transcript,
+                            subject: Text(conversation.title),
+                            preview: SharePreview(conversation.title)
+                        ) {
+                            Label("Share transcript", systemImage: "square.and.arrow.up")
+                        }
+                    }
                     ShareLink(
-                        item: transcript,
+                        item: MarkdownTranscriptFile(contents: markdownTranscript(for: conversation)),
                         subject: Text(conversation.title),
                         preview: SharePreview(conversation.title)
                     ) {
-                        Label("Share transcript", systemImage: "square.and.arrow.up")
+                        Label("Export Markdown", systemImage: "doc.text")
                     }
                     Divider()
                 }
