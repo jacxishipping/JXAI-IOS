@@ -1,0 +1,415 @@
+import Foundation
+import Observation
+import UIKit
+
+@Observable
+@MainActor
+final class AppState {
+    let downloads = ModelDownloadManager()
+
+    private(set) var conversations: [ChatConversation]
+    private(set) var activeConversationID: UUID
+    private(set) var selectedModelID: String?
+    private(set) var loadedModelID: String?
+    private(set) var isLoadingModel = false
+    private(set) var loadingModelID: String?
+    private(set) var isGenerating = false
+    private(set) var errorMessage: String?
+    private(set) var activeRuntimeInfo: InferenceRuntimeInfo?
+    private(set) var inferenceMetrics: InferenceMetrics?
+
+    var inferenceSettings: InferenceSettings {
+        didSet {
+            guard oldValue != inferenceSettings,
+                  let data = try? JSONEncoder().encode(inferenceSettings) else {
+                return
+            }
+            UserDefaults.standard.set(data, forKey: "inferenceSettings")
+        }
+    }
+
+    private var loadedModelConfiguration: InferenceModelConfiguration?
+    @ObservationIgnored private let inference = LlamaInferenceEngine()
+    @ObservationIgnored private let conversationStore = ConversationStore()
+    @ObservationIgnored private var generationTask: Task<Void, Never>?
+    @ObservationIgnored private var activeGenerationID: UUID?
+    @ObservationIgnored private var activeGenerationConversationID: UUID?
+    @ObservationIgnored private var memoryWarningObserver: NSObjectProtocol?
+    @ObservationIgnored private var lastPersistedAt = Date.distantPast
+
+    init() {
+        var restoredConversations = ConversationStore().load()
+        var removedIncompleteResponse = false
+        for index in restoredConversations.indices {
+            guard let lastMessage = restoredConversations[index].messages.last,
+                  lastMessage.role == .assistant,
+                  lastMessage.content.isEmpty else {
+                continue
+            }
+            restoredConversations[index].messages.removeLast()
+            removedIncompleteResponse = true
+        }
+        conversations = restoredConversations
+
+        if let savedID = UserDefaults.standard.string(forKey: "activeConversationID"),
+           let id = UUID(uuidString: savedID),
+           restoredConversations.contains(where: { $0.id == id }) {
+            activeConversationID = id
+        } else if let first = restoredConversations.first {
+            activeConversationID = first.id
+        } else {
+            activeConversationID = UUID()
+            conversations = [ChatConversation(id: activeConversationID)]
+        }
+
+        if let data = UserDefaults.standard.data(forKey: "inferenceSettings"),
+           let savedSettings = try? JSONDecoder().decode(InferenceSettings.self, from: data) {
+            inferenceSettings = savedSettings
+        } else {
+            inferenceSettings = InferenceSettings()
+        }
+        selectedModelID = UserDefaults.standard.string(forKey: "selectedModelID")
+        if removedIncompleteResponse {
+            persistConversations()
+        }
+        memoryWarningObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleMemoryWarning()
+            }
+        }
+    }
+
+    var currentConversation: ChatConversation? {
+        conversations.first { $0.id == activeConversationID }
+    }
+
+    var activeModel: GGUFModel? {
+        guard let loadedModelID else { return nil }
+        return downloads.model(forID: loadedModelID)
+    }
+
+    var needsModelReload: Bool {
+        guard loadedModelID != nil, let loadedModelConfiguration else { return false }
+        return inferenceSettings.modelConfiguration != loadedModelConfiguration
+    }
+
+    var latestMessageContent: String {
+        currentConversation?.messages.last?.content ?? ""
+    }
+
+    func restore() async {
+        downloads.refreshLibrary()
+        guard let selectedModelID,
+              let model = downloads.model(forID: selectedModelID),
+              downloads.isDownloaded(model) else {
+            return
+        }
+        await activateModel(model)
+    }
+
+    func activateModel(_ model: GGUFModel) async {
+        guard downloads.isDownloaded(model), !isLoadingModel else { return }
+        stopGeneration()
+        isLoadingModel = true
+        loadingModelID = model.id
+        errorMessage = nil
+        defer {
+            isLoadingModel = false
+            loadingModelID = nil
+        }
+
+        let configuration = inferenceSettings.modelConfiguration
+        do {
+            let runtimeInfo = try await inference.loadModel(
+                at: ModelFileStorage.localURL(for: model),
+                configuration: configuration
+            )
+            loadedModelID = model.id
+            loadedModelConfiguration = configuration
+            activeRuntimeInfo = runtimeInfo
+            inferenceMetrics = InferenceMetrics(
+                kvCacheEstimateBytes: runtimeInfo.kvCacheEstimateBytes,
+                memoryUsageBytes: runtimeInfo.memoryUsageBytes
+            )
+            selectedModelID = model.id
+            UserDefaults.standard.set(model.id, forKey: "selectedModelID")
+            if var conversation = currentConversation {
+                conversation.modelID = model.id
+                conversation.updatedAt = Date()
+                update(conversation)
+                persistConversations()
+            }
+        } catch {
+            loadedModelID = nil
+            loadedModelConfiguration = nil
+            activeRuntimeInfo = nil
+            inferenceMetrics = nil
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func applyInferenceSettings() async {
+        guard let loadedModelID,
+              let model = downloads.model(forID: loadedModelID),
+              needsModelReload,
+              !isLoadingModel,
+              !isGenerating else {
+            return
+        }
+        await activateModel(model)
+    }
+
+    func deleteModel(_ model: GGUFModel) async {
+        guard !isLoadingModel else { return }
+        stopGeneration()
+        if loadedModelID == model.id {
+            await inference.unloadModel()
+            loadedModelID = nil
+            loadedModelConfiguration = nil
+            activeRuntimeInfo = nil
+            inferenceMetrics = nil
+        }
+
+        do {
+            try downloads.deleteModel(model)
+            if selectedModelID == model.id {
+                selectedModelID = nil
+                UserDefaults.standard.removeObject(forKey: "selectedModelID")
+            }
+        } catch {
+            errorMessage = "Could not delete \(model.displayName): \(error.localizedDescription)"
+        }
+    }
+
+    func createConversation() {
+        stopGeneration()
+        let conversation = ChatConversation(modelID: loadedModelID)
+        conversations.insert(conversation, at: 0)
+        activeConversationID = conversation.id
+        UserDefaults.standard.set(conversation.id.uuidString, forKey: "activeConversationID")
+        persistConversations()
+    }
+
+    func deleteConversation(_ id: UUID) async {
+        guard conversations.contains(where: { $0.id == id }) else { return }
+        let wasActive = activeConversationID == id
+        if wasActive {
+            stopGeneration()
+        }
+
+        conversations.removeAll { $0.id == id }
+        var replacementConversationID: UUID?
+        if wasActive {
+            if let replacement = conversations.first {
+                replacementConversationID = replacement.id
+                activeConversationID = replacement.id
+            } else {
+                let replacement = ChatConversation(modelID: loadedModelID)
+                conversations.insert(replacement, at: 0)
+                activeConversationID = replacement.id
+            }
+            UserDefaults.standard.set(activeConversationID.uuidString, forKey: "activeConversationID")
+        }
+        persistConversations()
+
+        if let replacementConversationID {
+            await openConversation(replacementConversationID)
+        }
+    }
+
+    func renameConversation(_ id: UUID, to title: String) {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty,
+              let index = conversations.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+
+        conversations[index].title = title
+        persistConversations()
+    }
+
+    func openConversation(_ id: UUID) async {
+        guard conversations.contains(where: { $0.id == id }) else { return }
+        stopGeneration()
+        activeConversationID = id
+        UserDefaults.standard.set(id.uuidString, forKey: "activeConversationID")
+
+        guard let modelID = currentConversation?.modelID,
+              modelID != loadedModelID,
+              let model = downloads.model(forID: modelID),
+              downloads.isDownloaded(model) else {
+            return
+        }
+        await activateModel(model)
+    }
+
+    func sendMessage(_ text: String) {
+        let content = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !content.isEmpty, !isGenerating else { return }
+        guard !needsModelReload else {
+            errorMessage = "Apply the pending inference settings before starting a new response."
+            return
+        }
+        guard let model = activeModel else {
+            errorMessage = "Choose and load a downloaded model before sending a message."
+            return
+        }
+        guard var conversation = currentConversation else { return }
+
+        conversation.modelID = model.id
+        conversation.messages.append(ChatMessage(role: .user, content: content))
+        conversation.messages.append(ChatMessage(role: .assistant, content: ""))
+        if conversation.messages.filter({ $0.role == .user }).count == 1,
+           conversation.title == "New conversation" {
+            conversation.title = String(content.prefix(54))
+        }
+        conversation.updatedAt = Date()
+        update(conversation)
+        UserDefaults.standard.set(conversation.id.uuidString, forKey: "activeConversationID")
+        persistConversations()
+        beginGeneration(for: conversation, using: model)
+    }
+
+    func stopGeneration() {
+        guard isGenerating || generationTask != nil else { return }
+        let conversationID = activeGenerationConversationID
+        activeGenerationID = nil
+        activeGenerationConversationID = nil
+        generationTask?.cancel()
+        generationTask = nil
+        isGenerating = false
+        if let conversationID {
+            removeEmptyAssistantPlaceholder(in: conversationID)
+        }
+        persistConversations()
+    }
+
+    func regenerateLastResponse() {
+        guard !isGenerating, !needsModelReload,
+              let model = activeModel,
+              var conversation = currentConversation,
+              let lastMessage = conversation.messages.last,
+              lastMessage.role == .assistant,
+              conversation.messages.dropLast().last?.role == .user else {
+            return
+        }
+        conversation.messages.removeLast()
+        conversation.messages.append(ChatMessage(role: .assistant, content: ""))
+        conversation.modelID = model.id
+        conversation.updatedAt = Date()
+        update(conversation)
+        persistConversations()
+        beginGeneration(for: conversation, using: model)
+    }
+
+    func dismissError() {
+        errorMessage = nil
+    }
+
+    private func handleMemoryWarning() {
+        guard loadedModelID != nil else { return }
+        stopGeneration()
+        inferenceMetrics = nil
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.inference.clearKVCache()
+        }
+    }
+
+    private func beginGeneration(for conversation: ChatConversation, using model: GGUFModel) {
+        let generationID = UUID()
+        activeGenerationID = generationID
+        activeGenerationConversationID = conversation.id
+        isGenerating = true
+        inferenceMetrics = inferenceMetrics?.resettingGenerationRates()
+        let promptMessages = Array(conversation.messages.dropLast())
+        let conversationID = conversation.id
+        let settings = inferenceSettings
+
+        generationTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let stream = await self.inference.generate(
+                    messages: promptMessages,
+                    promptFormat: model.promptFormat,
+                    settings: settings
+                )
+                for try await update in stream {
+                    guard !Task.isCancelled, self.activeGenerationID == generationID else { break }
+                    switch update {
+                    case .text(let fragment):
+                        self.append(fragment, to: conversationID)
+                    case .metrics(let metrics):
+                        self.inferenceMetrics = metrics
+                    }
+                }
+            } catch is CancellationError {
+                // Stopping a response preserves the generated portion of the conversation.
+            } catch {
+                if self.activeGenerationID == generationID {
+                    self.errorMessage = error.localizedDescription
+                }
+            }
+            self.finishGeneration(generationID: generationID)
+        }
+    }
+
+    private func append(_ fragment: String, to conversationID: UUID) {
+        guard var conversation = conversations.first(where: { $0.id == conversationID }),
+              let lastIndex = conversation.messages.indices.last,
+              conversation.messages[lastIndex].role == .assistant else {
+            return
+        }
+        conversation.messages[lastIndex].content.append(fragment)
+        conversation.updatedAt = Date()
+        update(conversation)
+
+        if Date().timeIntervalSince(lastPersistedAt) >= 1 {
+            persistConversations()
+        }
+    }
+
+    private func finishGeneration(generationID: UUID) {
+        guard activeGenerationID == generationID else { return }
+        let conversationID = activeGenerationConversationID
+        activeGenerationID = nil
+        activeGenerationConversationID = nil
+        generationTask = nil
+        isGenerating = false
+        if let conversationID {
+            removeEmptyAssistantPlaceholder(in: conversationID)
+        }
+        persistConversations()
+    }
+
+    private func removeEmptyAssistantPlaceholder(in conversationID: UUID) {
+        guard var conversation = conversations.first(where: { $0.id == conversationID }),
+              let lastMessage = conversation.messages.last,
+              lastMessage.role == .assistant,
+              lastMessage.content.isEmpty else {
+            return
+        }
+        conversation.messages.removeLast()
+        conversation.updatedAt = Date()
+        update(conversation)
+    }
+
+    private func update(_ conversation: ChatConversation) {
+        guard let index = conversations.firstIndex(where: { $0.id == conversation.id }) else { return }
+        conversations[index] = conversation
+        conversations.sort { $0.updatedAt > $1.updatedAt }
+    }
+
+    private func persistConversations() {
+        do {
+            try conversationStore.save(conversations)
+            lastPersistedAt = Date()
+        } catch {
+            errorMessage = "Could not save conversations locally: \(error.localizedDescription)"
+        }
+    }
+}

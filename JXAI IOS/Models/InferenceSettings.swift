@@ -1,0 +1,112 @@
+import Foundation
+
+enum KVCacheType: String, CaseIterable, Codable, Identifiable, Sendable {
+    case q4_0 = "Q4_0"
+    case q8_0 = "Q8_0"
+    case f16 = "F16"
+
+    var id: Self { self }
+
+    var bitsPerValue: Double {
+        switch self {
+        case .q4_0: 4.5
+        case .q8_0: 8.5
+        case .f16: 16
+        }
+    }
+}
+
+struct InferenceModelConfiguration: Codable, Equatable, Sendable {
+    var contextLength: Int
+    var gpuLayers: Int
+    var kvCacheType: KVCacheType
+    var flashAttentionEnabled: Bool
+}
+
+struct InferenceSettings: Codable, Equatable, Sendable {
+    static let contextLengths = [2048, 4096, 8192]
+
+    var contextLength = 4096
+    var gpuLayers = 99
+    var kvCacheType = KVCacheType.q4_0
+    var flashAttentionEnabled = true
+    var temperature = 0.7
+    var topP = 0.9
+    var maxTokens = 512
+    var systemPrompt = ""
+
+    var modelConfiguration: InferenceModelConfiguration {
+        InferenceModelConfiguration(
+            contextLength: Self.contextLengths.contains(contextLength) ? contextLength : 4096,
+            gpuLayers: min(99, max(0, gpuLayers)),
+            kvCacheType: kvCacheType,
+            flashAttentionEnabled: flashAttentionEnabled
+        )
+    }
+}
+
+struct InferenceMetrics: Equatable, Sendable {
+    var generatedTokensPerSecond: Double?
+    var promptTokensPerSecond: Double?
+    var timeToFirstToken: Double?
+    var kvCacheEstimateBytes: UInt64
+    var memoryUsageBytes: UInt64?
+    var promptTokenCount: Int
+    var generatedTokenCount: Int
+
+    init(
+        generatedTokensPerSecond: Double? = nil,
+        promptTokensPerSecond: Double? = nil,
+        timeToFirstToken: Double? = nil,
+        kvCacheEstimateBytes: UInt64 = 0,
+        memoryUsageBytes: UInt64? = nil,
+        promptTokenCount: Int = 0,
+        generatedTokenCount: Int = 0
+    ) {
+        self.generatedTokensPerSecond = generatedTokensPerSecond
+        self.promptTokensPerSecond = promptTokensPerSecond
+        self.timeToFirstToken = timeToFirstToken
+        self.kvCacheEstimateBytes = kvCacheEstimateBytes
+        self.memoryUsageBytes = memoryUsageBytes
+        self.promptTokenCount = promptTokenCount
+        self.generatedTokenCount = generatedTokenCount
+    }
+
+    func resettingGenerationRates() -> InferenceMetrics {
+        InferenceMetrics(
+            kvCacheEstimateBytes: kvCacheEstimateBytes,
+            memoryUsageBytes: memoryUsageBytes
+        )
+    }
+}
+
+struct InferenceRuntimeInfo: Equatable, Sendable {
+    let configuration: InferenceModelConfiguration
+    let effectiveValueCache: KVCacheType
+    let effectiveFlashAttentionEnabled: Bool
+    let effectiveContextLength: Int
+    let kvCacheEstimateBytes: UInt64
+    let memoryUsageBytes: UInt64?
+
+    var cacheDescription: String {
+        configuration.kvCacheType == effectiveValueCache
+            ? "\(configuration.kvCacheType.rawValue) KV"
+            : "\(configuration.kvCacheType.rawValue) K · \(effectiveValueCache.rawValue) V"
+    }
+
+    var compatibilityNote: String? {
+        var notes: [String] = []
+        if effectiveValueCache != configuration.kvCacheType {
+            notes.append("Quantized V cache was unavailable, so the model is using F16 for V.")
+        }
+        if effectiveFlashAttentionEnabled != configuration.flashAttentionEnabled {
+            notes.append("Flash Attention was disabled to load this model with the selected cache settings.")
+        }
+        return notes.isEmpty ? nil : notes.joined(separator: " ")
+    }
+}
+
+enum InferenceUpdate: Sendable {
+    case text(String)
+    case metrics(InferenceMetrics)
+}

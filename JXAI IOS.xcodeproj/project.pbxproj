@@ -27,10 +27,11 @@
 		0A0000000000000000000003 /* JXAI IOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "JXAI IOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A0000000000000000000023 /* JXAI IOSTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "JXAI IOSTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A0000000000000000000033 /* JXAI IOSUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "JXAI IOSUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		B4DC47CAE598C8EC865AD9E2 /* JXAI IOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = "JXAI IOS.entitlements"; path = "JXAI IOS/JXAI IOS.entitlements"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		0A0000000000000000000011 /* Exceptions for "JXAI IOS" folder in "JXAI IOS" target */ = {
+		0A0000000000000000000011 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
@@ -43,7 +44,7 @@
 		0A0000000000000000000005 /* JXAI IOS */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				0A0000000000000000000011 /* Exceptions for "JXAI IOS" folder in "JXAI IOS" target */,
+				0A0000000000000000000011 /* PBXFileSystemSynchronizedBuildFileExceptionSet */,
 			);
 			path = "JXAI IOS";
 			sourceTree = "<group>";
@@ -92,6 +93,7 @@
 				0A0000000000000000000025 /* JXAI IOSTests */,
 				0A0000000000000000000035 /* JXAI IOSUITests */,
 				0A0000000000000000000004 /* Products */,
+				B4DC47CAE598C8EC865AD9E2 /* JXAI IOS.entitlements */,
 			);
 			sourceTree = "<group>";
 		};
@@ -125,6 +127,7 @@
 			);
 			name = "JXAI IOS";
 			packageProductDependencies = (
+				F70572E9811E6A65F085C34B /* LlamaSwift */,
 			);
 			productName = "JXAI IOS";
 			productReference = 0A0000000000000000000003 /* JXAI IOS.app */;
@@ -208,6 +211,9 @@
 			);
 			mainGroup = 0A0000000000000000000002;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				AD6EBADB3E044EDCEDAE7500 /* XCRemoteSwiftPackageReference "llama.swift" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 0A0000000000000000000004 /* Products */;
 			projectDirPath = "";
@@ -406,6 +412,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "JXAI IOS/JXAI IOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
@@ -439,6 +446,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "JXAI IOS/JXAI IOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
@@ -577,6 +585,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		AD6EBADB3E044EDCEDAE7500 /* XCRemoteSwiftPackageReference "llama.swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/mattt/llama.swift";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		F70572E9811E6A65F085C34B /* LlamaSwift */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AD6EBADB3E044EDCEDAE7500 /* XCRemoteSwiftPackageReference "llama.swift" */;
+			productName = LlamaSwift;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 0A0000000000000000000001 /* Project object */;
 }

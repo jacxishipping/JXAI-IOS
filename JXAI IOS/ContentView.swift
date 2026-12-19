@@ -1,23 +1,14 @@
-//
-//  ContentView.swift
-//  JXAI IOS
-//
-
 import SwiftUI
 
+@MainActor
 struct ContentView: View {
+    @State private var appState = AppState()
+
     var body: some View {
-        VStack {
-            Image(systemName: "checkmark.seal.fill")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-                .font(.title)
-                .padding()
-            Text("Hello, world!")
-                .font(.title)
-                .padding()
-        }
-        .padding()
+        ChatView(appState: appState)
+            .task {
+                await appState.restore()
+            }
     }
 }
 
