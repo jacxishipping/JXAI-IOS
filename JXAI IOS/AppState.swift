@@ -9,6 +9,7 @@ final class AppState {
 
     private(set) var conversations: [ChatConversation]
     private(set) var pinnedConversationIDs: Set<UUID> = []
+    private(set) var bookmarkedMessageIDs: Set<UUID> = []
     private(set) var activeConversationID: UUID
     private(set) var selectedModelID: String?
     private(set) var loadedModelID: String?
@@ -55,6 +56,14 @@ final class AppState {
         let savedPinnedConversationIDs = (UserDefaults.standard.stringArray(forKey: "pinnedConversationIDs") ?? [])
             .compactMap { UUID(uuidString: $0) }
         pinnedConversationIDs = Set(savedPinnedConversationIDs).intersection(restoredConversationIDs)
+        let restoredAssistantMessageIDs = Set(
+            restoredConversations.flatMap(\.messages)
+                .filter { $0.role == .assistant && !$0.content.isEmpty }
+                .map(\.id)
+        )
+        let savedBookmarkedMessageIDs = (UserDefaults.standard.stringArray(forKey: "bookmarkedMessageIDs") ?? [])
+            .compactMap { UUID(uuidString: $0) }
+        bookmarkedMessageIDs = Set(savedBookmarkedMessageIDs).intersection(restoredAssistantMessageIDs)
 
         if let savedID = UserDefaults.standard.string(forKey: "activeConversationID"),
            let id = UUID(uuidString: savedID),
@@ -100,6 +109,45 @@ final class AppState {
 
     func isConversationPinned(_ id: UUID) -> Bool {
         pinnedConversationIDs.contains(id)
+    }
+
+    var bookmarkedReplies: [BookmarkedReply] {
+        conversations.flatMap { conversation in
+            conversation.messages.compactMap { message in
+                guard message.role == .assistant,
+                      !message.content.isEmpty,
+                      bookmarkedMessageIDs.contains(message.id) else {
+                    return nil
+                }
+                return BookmarkedReply(
+                    id: message.id,
+                    conversationID: conversation.id,
+                    conversationTitle: conversation.title,
+                    content: message.content
+                )
+            }
+        }
+    }
+
+    func isMessageBookmarked(_ id: UUID) -> Bool {
+        bookmarkedMessageIDs.contains(id)
+    }
+
+    func toggleBookmark(for messageID: UUID) {
+        guard conversations.contains(where: { conversation in
+            conversation.messages.contains(where: {
+                $0.id == messageID && $0.role == .assistant && !$0.content.isEmpty
+            })
+        }) else {
+            return
+        }
+
+        if bookmarkedMessageIDs.contains(messageID) {
+            bookmarkedMessageIDs.remove(messageID)
+        } else {
+            bookmarkedMessageIDs.insert(messageID)
+        }
+        persistBookmarkedMessageIDs()
     }
 
     var activeModel: GGUFModel? {
@@ -238,12 +286,21 @@ final class AppState {
     }
 
     func deleteConversation(_ id: UUID) async {
-        guard conversations.contains(where: { $0.id == id }) else { return }
+        guard let deletedConversation = conversations.first(where: { $0.id == id }) else { return }
         let wasActive = activeConversationID == id
         if wasActive {
             stopGeneration()
         }
 
+        let deletedAssistantMessageIDs = Set(
+            deletedConversation.messages
+                .filter { $0.role == .assistant }
+                .map(\.id)
+        )
+        if !bookmarkedMessageIDs.isDisjoint(with: deletedAssistantMessageIDs) {
+            bookmarkedMessageIDs.subtract(deletedAssistantMessageIDs)
+            persistBookmarkedMessageIDs()
+        }
         conversations.removeAll { $0.id == id }
         if pinnedConversationIDs.remove(id) != nil {
             persistPinnedConversationIDs()
@@ -363,6 +420,16 @@ final class AppState {
             return
         }
 
+        let discardedAssistantMessageIDs = Set(
+            conversation.messages
+                .dropFirst(messageIndex + 1)
+                .filter { $0.role == .assistant }
+                .map(\.id)
+        )
+        if !bookmarkedMessageIDs.isDisjoint(with: discardedAssistantMessageIDs) {
+            bookmarkedMessageIDs.subtract(discardedAssistantMessageIDs)
+            persistBookmarkedMessageIDs()
+        }
         conversation.messages[messageIndex].content = content
         conversation.messages = Array(conversation.messages.prefix(messageIndex + 1))
         conversation.messages.append(ChatMessage(role: .assistant, content: ""))
@@ -382,6 +449,9 @@ final class AppState {
               lastMessage.role == .assistant,
               conversation.messages.dropLast().last?.role == .user else {
             return
+        }
+        if bookmarkedMessageIDs.remove(lastMessage.id) != nil {
+            persistBookmarkedMessageIDs()
         }
         conversation.messages.removeLast()
         conversation.messages.append(ChatMessage(role: .assistant, content: ""))
@@ -488,6 +558,13 @@ final class AppState {
         guard let index = conversations.firstIndex(where: { $0.id == conversation.id }) else { return }
         conversations[index] = conversation
         conversations.sort { $0.updatedAt > $1.updatedAt }
+    }
+
+    private func persistBookmarkedMessageIDs() {
+        UserDefaults.standard.set(
+            bookmarkedMessageIDs.map { $0.uuidString },
+            forKey: "bookmarkedMessageIDs"
+        )
     }
 
     private func persistPinnedConversationIDs() {

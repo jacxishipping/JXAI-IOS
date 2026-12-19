@@ -14,6 +14,7 @@ struct ChatView: View {
         case modelLibrary
         case inferenceSettings
         case conversationHistory
+        case bookmarkedReplies
 
         var id: String { rawValue }
     }
@@ -21,6 +22,7 @@ struct ChatView: View {
     let appState: AppState
 
     @State private var presentedSheet: PresentedSheet?
+    @State private var pendingBookmarkedMessageID: UUID?
     @State private var isShowingError = false
     @State private var isImportingMarkdown = false
     @State private var draft = ""
@@ -74,6 +76,10 @@ struct ChatView: View {
                     .presentationDragIndicator(.visible)
             case .conversationHistory:
                 ConversationHistoryView(appState: appState)
+            case .bookmarkedReplies:
+                BookmarkedRepliesView(appState: appState) { messageID in
+                    pendingBookmarkedMessageID = messageID
+                }
             }
         }
         .fileImporter(
@@ -220,6 +226,12 @@ struct ChatView: View {
                     presentedSheet = .conversationHistory
                 } label: {
                     Label("Search conversations", systemImage: "magnifyingglass")
+                }
+
+                Button {
+                    presentedSheet = .bookmarkedReplies
+                } label: {
+                    Label("Bookmarked Replies", systemImage: "bookmark")
                 }
 
                 Button {
@@ -374,6 +386,7 @@ struct ChatView: View {
                                     message: message,
                                     isLastAssistant: conversation.messages.last?.id == message.id,
                                     isGenerating: appState.isGenerating,
+                                    isBookmarked: appState.isMessageBookmarked(message.id),
                                     canEditUserMessage: !appState.isGenerating
                                         && !appState.isLoadingModel
                                         && appState.activeModel != nil
@@ -381,6 +394,9 @@ struct ChatView: View {
                                     onRegenerate: appState.regenerateLastResponse,
                                     onEditAndResend: { messageID, replacementText in
                                         appState.editAndResendUserMessage(messageID, with: replacementText)
+                                    },
+                                    onToggleBookmark: { messageID in
+                                        appState.toggleBookmark(for: messageID)
                                     }
                                 )
                                 .id(message.id)
@@ -420,6 +436,14 @@ struct ChatView: View {
                 .onChange(of: appState.activeConversationID) { _, _ in
                     isFollowingLatestMessage = true
                     proxy.scrollTo(bottomID, anchor: .bottom)
+                }
+                .onChange(of: pendingBookmarkedMessageID) { _, messageID in
+                    guard let messageID else { return }
+                    isFollowingLatestMessage = false
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        proxy.scrollTo(messageID, anchor: .center)
+                    }
+                    pendingBookmarkedMessageID = nil
                 }
                 .onAppear {
                     isFollowingLatestMessage = true

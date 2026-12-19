@@ -5,9 +5,11 @@ struct MessageBubble: View {
     let message: ChatMessage
     let isLastAssistant: Bool
     let isGenerating: Bool
+    let isBookmarked: Bool
     let canEditUserMessage: Bool
     let onRegenerate: () -> Void
     let onEditAndResend: (UUID, String) -> Void
+    let onToggleBookmark: (UUID) -> Void
 
     @State private var copyConfirmationID: UUID?
     @State private var copyFeedbackCount = 0
@@ -124,6 +126,20 @@ struct MessageBubble: View {
                                 guard !Task.isCancelled, copyConfirmationID == confirmationID else { return }
                                 copyConfirmationID = nil
                             }
+
+                            Button {
+                                onToggleBookmark(message.id)
+                            } label: {
+                                Label(
+                                    isBookmarked ? "Bookmarked" : "Bookmark",
+                                    systemImage: isBookmarked ? "bookmark.fill" : "bookmark"
+                                )
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(isBookmarked ? Color.accentColor : Color.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(isBookmarked ? "Remove bookmark from response" : "Bookmark response")
+                            .accessibilityHint("Adds or removes this reply from Bookmarked Replies")
 
                             if isLastAssistant && !isGenerating {
                                 Button(action: onRegenerate) {
