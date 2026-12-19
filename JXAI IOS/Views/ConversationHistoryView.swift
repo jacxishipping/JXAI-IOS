@@ -4,6 +4,7 @@ struct ConversationHistoryView: View {
     @Environment(\.dismiss) private var dismiss
 
     let appState: AppState
+    let onShowFolders: () -> Void
 
     @State private var searchText = ""
 
@@ -28,16 +29,61 @@ struct ConversationHistoryView: View {
                     )
                 } else {
                     List(filteredConversations) { conversation in
-                        Button {
-                            let conversationID = conversation.id
-                            dismiss()
-                            Task {
-                                await appState.openConversation(conversationID)
+                        HStack(spacing: 10) {
+                            Button {
+                                let conversationID = conversation.id
+                                dismiss()
+                                Task {
+                                    await appState.openConversation(conversationID)
+                                }
+                            } label: {
+                                conversationRow(conversation)
                             }
-                        } label: {
-                            conversationRow(conversation)
+                            .buttonStyle(.plain)
+
+                            Menu {
+                                Section("Move to Folder") {
+                                    if appState.conversationFolders.isEmpty {
+                                        Button(action: onShowFolders) {
+                                            Label("Create a folder", systemImage: "plus")
+                                        }
+                                    } else {
+                                        ForEach(appState.conversationFolders) { folder in
+                                            Button {
+                                                appState.moveConversation(conversation.id, toFolder: folder.id)
+                                            } label: {
+                                                Label(
+                                                    folder.name,
+                                                    systemImage: appState.folderID(forConversation: conversation.id) == folder.id
+                                                        ? "checkmark"
+                                                        : "folder"
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Button {
+                                        appState.moveConversation(conversation.id, toFolder: nil)
+                                    } label: {
+                                        Label(
+                                            "Unfiled",
+                                            systemImage: appState.folderID(forConversation: conversation.id) == nil
+                                                ? "checkmark"
+                                                : "folder"
+                                        )
+                                    }
+                                }
+                                Button(action: onShowFolders) {
+                                    Label("Manage Folders", systemImage: "folder")
+                                }
+                            } label: {
+                                Image(systemName: "folder.badge.gearshape")
+                                    .font(.body)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 36, height: 40)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel("Move \(conversation.title) to a folder")
                         }
-                        .buttonStyle(.plain)
                     }
                     .listStyle(.insetGrouped)
                 }

@@ -14,6 +14,7 @@ struct ChatView: View {
         case modelLibrary
         case inferenceSettings
         case conversationHistory
+        case conversationFolders
         case bookmarkedReplies
 
         var id: String { rawValue }
@@ -75,7 +76,11 @@ struct ChatView: View {
                 InferenceSettingsView(appState: appState)
                     .presentationDragIndicator(.visible)
             case .conversationHistory:
-                ConversationHistoryView(appState: appState)
+                ConversationHistoryView(appState: appState) {
+                    presentedSheet = .conversationFolders
+                }
+            case .conversationFolders:
+                ConversationFoldersView(appState: appState)
             case .bookmarkedReplies:
                 BookmarkedRepliesView(appState: appState) { messageID in
                     pendingBookmarkedMessageID = messageID
@@ -229,6 +234,12 @@ struct ChatView: View {
                 }
 
                 Button {
+                    presentedSheet = .conversationFolders
+                } label: {
+                    Label("Folders", systemImage: "folder")
+                }
+
+                Button {
                     presentedSheet = .bookmarkedReplies
                 } label: {
                     Label("Bookmarked Replies", systemImage: "bookmark")
@@ -244,6 +255,38 @@ struct ChatView: View {
                     Divider()
                     ForEach(appState.historyConversations) { conversation in
                         Menu {
+                            Section("Move to Folder") {
+                                if appState.conversationFolders.isEmpty {
+                                    Button {
+                                        presentedSheet = .conversationFolders
+                                    } label: {
+                                        Label("Create a folder", systemImage: "plus")
+                                    }
+                                } else {
+                                    ForEach(appState.conversationFolders) { folder in
+                                        Button {
+                                            appState.moveConversation(conversation.id, toFolder: folder.id)
+                                        } label: {
+                                            Label(
+                                                folder.name,
+                                                systemImage: appState.folderID(forConversation: conversation.id) == folder.id
+                                                    ? "checkmark"
+                                                    : "folder"
+                                            )
+                                        }
+                                    }
+                                }
+                                Button {
+                                    appState.moveConversation(conversation.id, toFolder: nil)
+                                } label: {
+                                    Label(
+                                        "Unfiled",
+                                        systemImage: appState.folderID(forConversation: conversation.id) == nil
+                                            ? "checkmark"
+                                            : "folder"
+                                    )
+                                }
+                            }
                             Button {
                                 appState.setConversationPinned(
                                     conversation.id,

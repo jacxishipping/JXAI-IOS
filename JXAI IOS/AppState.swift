@@ -9,6 +9,8 @@ final class AppState {
     @ObservationIgnored private let speechPlayback = SpeechPlaybackController()
 
     private(set) var conversations: [ChatConversation]
+    private(set) var conversationFolders: [ConversationFolder] = []
+    private(set) var conversationFolderAssignments: [UUID: UUID] = [:]
     private(set) var pinnedConversationIDs: Set<UUID> = []
     private(set) var bookmarkedMessageIDs: Set<UUID> = []
     private(set) var systemPromptPresets: [SystemPromptPreset] = []
@@ -76,6 +78,25 @@ final class AppState {
         } else {
             activeConversationID = UUID()
             conversations = [ChatConversation(id: activeConversationID)]
+        }
+
+        if let data = UserDefaults.standard.data(forKey: "conversationFolders"),
+           let savedFolders = try? JSONDecoder().decode([ConversationFolder].self, from: data) {
+            conversationFolders = savedFolders
+        }
+        let validConversationIDs = Set(conversations.map(\.id))
+        let validFolderIDs = Set(conversationFolders.map(\.id))
+        if let data = UserDefaults.standard.data(forKey: "conversationFolderAssignments"),
+           let savedAssignments = try? JSONDecoder().decode([String: String].self, from: data) {
+            for (conversationIDString, folderIDString) in savedAssignments {
+                guard let conversationID = UUID(uuidString: conversationIDString),
+                      let folderID = UUID(uuidString: folderIDString),
+                      validConversationIDs.contains(conversationID),
+                      validFolderIDs.contains(folderID) else {
+                    continue
+                }
+                conversationFolderAssignments[conversationID] = folderID
+            }
         }
 
         if let data = UserDefaults.standard.data(forKey: "inferenceSettings"),
@@ -350,6 +371,9 @@ final class AppState {
             persistBookmarkedMessageIDs()
         }
         conversations.removeAll { $0.id == id }
+        if conversationFolderAssignments.removeValue(forKey: id) != nil {
+            persistConversationFolderAssignments()
+        }
         if pinnedConversationIDs.remove(id) != nil {
             persistPinnedConversationIDs()
         }
@@ -380,6 +404,47 @@ final class AppState {
             guard pinnedConversationIDs.remove(id) != nil else { return }
         }
         persistPinnedConversationIDs()
+    }
+
+    func conversations(inFolder folderID: UUID) -> [ChatConversation] {
+        guard conversationFolders.contains(where: { $0.id == folderID }) else { return [] }
+        return conversations.filter { conversationFolderAssignments[$0.id] == folderID }
+    }
+
+    func folderID(forConversation conversationID: UUID) -> UUID? {
+        conversationFolderAssignments[conversationID]
+    }
+
+    func createConversationFolder(named name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        conversationFolders.append(ConversationFolder(name: name))
+        persistConversationFolders()
+    }
+
+    func renameConversationFolder(_ id: UUID, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty,
+              let index = conversationFolders.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        conversationFolders[index].name = name
+        persistConversationFolders()
+    }
+
+    func moveConversation(_ conversationID: UUID, toFolder folderID: UUID?) {
+        guard conversations.contains(where: { $0.id == conversationID }) else { return }
+        if let folderID, !conversationFolders.contains(where: { $0.id == folderID }) {
+            return
+        }
+        guard conversationFolderAssignments[conversationID] != folderID else { return }
+
+        if let folderID {
+            conversationFolderAssignments[conversationID] = folderID
+        } else {
+            conversationFolderAssignments.removeValue(forKey: conversationID)
+        }
+        persistConversationFolderAssignments()
     }
 
     func renameConversation(_ id: UUID, to title: String) {
@@ -613,6 +678,19 @@ final class AppState {
     private func persistSystemPromptPresets() {
         guard let data = try? JSONEncoder().encode(systemPromptPresets) else { return }
         UserDefaults.standard.set(data, forKey: "systemPromptPresets")
+    }
+
+    private func persistConversationFolders() {
+        guard let data = try? JSONEncoder().encode(conversationFolders) else { return }
+        UserDefaults.standard.set(data, forKey: "conversationFolders")
+    }
+
+    private func persistConversationFolderAssignments() {
+        let assignments = conversationFolderAssignments.reduce(into: [String: String]()) { result, pair in
+            result[pair.key.uuidString] = pair.value.uuidString
+        }
+        guard let data = try? JSONEncoder().encode(assignments) else { return }
+        UserDefaults.standard.set(data, forKey: "conversationFolderAssignments")
     }
 
     private func persistBookmarkedMessageIDs() {
