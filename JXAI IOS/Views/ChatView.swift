@@ -12,6 +12,7 @@ struct ChatView: View {
     private enum PresentedSheet: String, Identifiable {
         case modelLibrary
         case inferenceSettings
+        case conversationHistory
 
         var id: String { rawValue }
     }
@@ -69,6 +70,8 @@ struct ChatView: View {
             case .inferenceSettings:
                 InferenceSettingsView(appState: appState)
                     .presentationDragIndicator(.visible)
+            case .conversationHistory:
+                ConversationHistoryView(appState: appState)
             }
         }
         .confirmationDialog(
@@ -176,6 +179,12 @@ struct ChatView: View {
                     appState.createConversation()
                 } label: {
                     Label("New conversation", systemImage: "square.and.pencil")
+                }
+
+                Button {
+                    presentedSheet = .conversationHistory
+                } label: {
+                    Label("Search conversations", systemImage: "magnifyingglass")
                 }
 
                 if !appState.conversations.isEmpty {
