@@ -4,6 +4,16 @@ struct InferenceSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var appState: AppState
 
+    @State private var presetNameDraft = ""
+    @State private var presetToRenameID: UUID?
+    @State private var isShowingPresetNamePrompt = false
+
+    private var selectedPromptPresetID: UUID? {
+        appState.systemPromptPresets.first {
+            $0.prompt == appState.inferenceSettings.systemPrompt
+        }?.id
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -112,6 +122,56 @@ struct InferenceSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+
+                Section("System prompt presets") {
+                    if appState.systemPromptPresets.isEmpty {
+                        Text("Save the current prompt as a preset to reuse it.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(appState.systemPromptPresets) { preset in
+                            HStack(spacing: 8) {
+                                Button {
+                                    appState.selectSystemPromptPreset(preset.id)
+                                } label: {
+                                    HStack {
+                                        Text(preset.name)
+                                            .foregroundStyle(.primary)
+                                        Spacer(minLength: 8)
+                                        if selectedPromptPresetID == preset.id {
+                                            Image(systemName: "checkmark")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(Color.accentColor)
+                                                .accessibilityHidden(true)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+
+                                Menu {
+                                    Button {
+                                        beginRenamingPreset(preset)
+                                    } label: {
+                                        Label("Rename", systemImage: "pencil")
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis")
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 36, height: 40)
+                                        .contentShape(Rectangle())
+                                }
+                                .accessibilityLabel("Actions for \(preset.name)")
+                            }
+                        }
+                    }
+
+                    Button {
+                        beginSavingPromptPreset()
+                    } label: {
+                        Label("Save current prompt", systemImage: "plus")
+                    }
+                }
             }
             .navigationTitle("Inference settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -120,6 +180,46 @@ struct InferenceSettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .alert(
+                presetToRenameID == nil ? "Save system prompt preset" : "Rename system prompt preset",
+                isPresented: $isShowingPresetNamePrompt
+            ) {
+                TextField("Preset name", text: $presetNameDraft)
+                Button(presetToRenameID == nil ? "Save" : "Rename", action: savePromptPresetName)
+                    .disabled(presetNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel", role: .cancel) {
+                    presetToRenameID = nil
+                    presetNameDraft = ""
+                }
+            } message: {
+                Text(presetToRenameID == nil ? "Give this prompt a name." : "Choose a new name for this preset.")
+            }
         }
+    }
+
+    private func beginSavingPromptPreset() {
+        presetToRenameID = nil
+        presetNameDraft = ""
+        isShowingPresetNamePrompt = true
+    }
+
+    private func beginRenamingPreset(_ preset: SystemPromptPreset) {
+        presetToRenameID = preset.id
+        presetNameDraft = preset.name
+        isShowingPresetNamePrompt = true
+    }
+
+    private func savePromptPresetName() {
+        let name = presetNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+
+        if let presetToRenameID {
+            appState.renameSystemPromptPreset(presetToRenameID, to: name)
+        } else {
+            appState.saveSystemPromptPreset(named: name)
+        }
+        isShowingPresetNamePrompt = false
+        presetToRenameID = nil
+        presetNameDraft = ""
     }
 }

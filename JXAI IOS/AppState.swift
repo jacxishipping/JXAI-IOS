@@ -10,6 +10,7 @@ final class AppState {
     private(set) var conversations: [ChatConversation]
     private(set) var pinnedConversationIDs: Set<UUID> = []
     private(set) var bookmarkedMessageIDs: Set<UUID> = []
+    private(set) var systemPromptPresets: [SystemPromptPreset] = []
     private(set) var activeConversationID: UUID
     private(set) var selectedModelID: String?
     private(set) var loadedModelID: String?
@@ -82,6 +83,10 @@ final class AppState {
         } else {
             inferenceSettings = InferenceSettings()
         }
+        if let data = UserDefaults.standard.data(forKey: "systemPromptPresets"),
+           let savedPresets = try? JSONDecoder().decode([SystemPromptPreset].self, from: data) {
+            systemPromptPresets = savedPresets
+        }
         selectedModelID = UserDefaults.standard.string(forKey: "selectedModelID")
         if removedIncompleteResponse {
             persistConversations()
@@ -95,6 +100,30 @@ final class AppState {
                 self?.handleMemoryWarning()
             }
         }
+    }
+
+    func saveSystemPromptPreset(named name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        systemPromptPresets.append(
+            SystemPromptPreset(name: name, prompt: inferenceSettings.systemPrompt)
+        )
+        persistSystemPromptPresets()
+    }
+
+    func renameSystemPromptPreset(_ id: UUID, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty,
+              let index = systemPromptPresets.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        systemPromptPresets[index].name = name
+        persistSystemPromptPresets()
+    }
+
+    func selectSystemPromptPreset(_ id: UUID) {
+        guard let preset = systemPromptPresets.first(where: { $0.id == id }) else { return }
+        inferenceSettings.systemPrompt = preset.prompt
     }
 
     var currentConversation: ChatConversation? {
@@ -558,6 +587,11 @@ final class AppState {
         guard let index = conversations.firstIndex(where: { $0.id == conversation.id }) else { return }
         conversations[index] = conversation
         conversations.sort { $0.updatedAt > $1.updatedAt }
+    }
+
+    private func persistSystemPromptPresets() {
+        guard let data = try? JSONEncoder().encode(systemPromptPresets) else { return }
+        UserDefaults.standard.set(data, forKey: "systemPromptPresets")
     }
 
     private func persistBookmarkedMessageIDs() {
