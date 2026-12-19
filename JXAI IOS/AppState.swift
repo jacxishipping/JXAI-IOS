@@ -6,6 +6,7 @@ import UIKit
 @MainActor
 final class AppState {
     let downloads = ModelDownloadManager()
+    @ObservationIgnored private let speechPlayback = SpeechPlaybackController()
 
     private(set) var conversations: [ChatConversation]
     private(set) var pinnedConversationIDs: Set<UUID> = []
@@ -193,6 +194,22 @@ final class AppState {
         currentConversation?.messages.last?.content ?? ""
     }
 
+    var speakingMessageID: UUID? {
+        speechPlayback.speakingMessageID
+    }
+
+    func toggleSpeech(for messageID: UUID) {
+        for conversation in conversations {
+            guard let message = conversation.messages.first(where: {
+                $0.id == messageID && $0.role == .assistant && !$0.content.isEmpty
+            }) else {
+                continue
+            }
+            speechPlayback.toggle(messageID: message.id, text: message.content)
+            return
+        }
+    }
+
     func restore() async {
         downloads.refreshLibrary()
         guard let selectedModelID,
@@ -279,6 +296,7 @@ final class AppState {
 
     func createConversation() {
         stopGeneration()
+        speechPlayback.stop()
         let conversation = ChatConversation(modelID: loadedModelID)
         conversations.insert(conversation, at: 0)
         activeConversationID = conversation.id
@@ -319,6 +337,7 @@ final class AppState {
         let wasActive = activeConversationID == id
         if wasActive {
             stopGeneration()
+            speechPlayback.stop()
         }
 
         let deletedAssistantMessageIDs = Set(
@@ -377,6 +396,7 @@ final class AppState {
     func openConversation(_ id: UUID) async {
         guard conversations.contains(where: { $0.id == id }) else { return }
         stopGeneration()
+        speechPlayback.stop()
         activeConversationID = id
         UserDefaults.standard.set(id.uuidString, forKey: "activeConversationID")
 
@@ -506,6 +526,7 @@ final class AppState {
     }
 
     private func beginGeneration(for conversation: ChatConversation, using model: GGUFModel) {
+        speechPlayback.stop()
         let generationID = UUID()
         activeGenerationID = generationID
         activeGenerationConversationID = conversation.id

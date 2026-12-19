@@ -6,10 +6,12 @@ struct MessageBubble: View {
     let isLastAssistant: Bool
     let isGenerating: Bool
     let isBookmarked: Bool
+    let isSpeaking: Bool
     let canEditUserMessage: Bool
     let onRegenerate: () -> Void
     let onEditAndResend: (UUID, String) -> Void
     let onToggleBookmark: (UUID) -> Void
+    let onToggleSpeech: (UUID) -> Void
 
     @State private var copyConfirmationID: UUID?
     @State private var copyFeedbackCount = 0
@@ -126,6 +128,20 @@ struct MessageBubble: View {
                                 guard !Task.isCancelled, copyConfirmationID == confirmationID else { return }
                                 copyConfirmationID = nil
                             }
+
+                            Button {
+                                onToggleSpeech(message.id)
+                            } label: {
+                                Label(
+                                    isSpeaking ? "Stop" : "Speak",
+                                    systemImage: isSpeaking ? "stop.fill" : "speaker.wave.2"
+                                )
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(isSpeaking ? Color.accentColor : Color.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(isSpeaking ? "Stop reading response aloud" : "Read response aloud")
+                            .accessibilityHint(isSpeaking ? "Stops speech playback" : "Uses the system voice to read this response")
 
                             Button {
                                 onToggleBookmark(message.id)

@@ -387,6 +387,7 @@ struct ChatView: View {
                                     isLastAssistant: conversation.messages.last?.id == message.id,
                                     isGenerating: appState.isGenerating,
                                     isBookmarked: appState.isMessageBookmarked(message.id),
+                                    isSpeaking: appState.speakingMessageID == message.id,
                                     canEditUserMessage: !appState.isGenerating
                                         && !appState.isLoadingModel
                                         && appState.activeModel != nil
@@ -397,6 +398,9 @@ struct ChatView: View {
                                     },
                                     onToggleBookmark: { messageID in
                                         appState.toggleBookmark(for: messageID)
+                                    },
+                                    onToggleSpeech: { messageID in
+                                        appState.toggleSpeech(for: messageID)
                                     }
                                 )
                                 .id(message.id)
