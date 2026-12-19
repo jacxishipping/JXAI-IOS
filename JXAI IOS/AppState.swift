@@ -8,6 +8,7 @@ final class AppState {
     let downloads = ModelDownloadManager()
 
     private(set) var conversations: [ChatConversation]
+    private(set) var pinnedConversationIDs: Set<UUID> = []
     private(set) var activeConversationID: UUID
     private(set) var selectedModelID: String?
     private(set) var loadedModelID: String?
@@ -50,6 +51,10 @@ final class AppState {
             removedIncompleteResponse = true
         }
         conversations = restoredConversations
+        let restoredConversationIDs = Set(restoredConversations.map(\.id))
+        let savedPinnedConversationIDs = (UserDefaults.standard.stringArray(forKey: "pinnedConversationIDs") ?? [])
+            .compactMap { UUID(uuidString: $0) }
+        pinnedConversationIDs = Set(savedPinnedConversationIDs).intersection(restoredConversationIDs)
 
         if let savedID = UserDefaults.standard.string(forKey: "activeConversationID"),
            let id = UUID(uuidString: savedID),
@@ -85,6 +90,16 @@ final class AppState {
 
     var currentConversation: ChatConversation? {
         conversations.first { $0.id == activeConversationID }
+    }
+
+    var historyConversations: [ChatConversation] {
+        let pinned = conversations.filter { pinnedConversationIDs.contains($0.id) }
+        let unpinned = conversations.filter { !pinnedConversationIDs.contains($0.id) }
+        return pinned + unpinned
+    }
+
+    func isConversationPinned(_ id: UUID) -> Bool {
+        pinnedConversationIDs.contains(id)
     }
 
     var activeModel: GGUFModel? {
@@ -202,6 +217,9 @@ final class AppState {
         }
 
         conversations.removeAll { $0.id == id }
+        if pinnedConversationIDs.remove(id) != nil {
+            persistPinnedConversationIDs()
+        }
         var replacementConversationID: UUID?
         if wasActive {
             if let replacement = conversations.first {
@@ -219,6 +237,16 @@ final class AppState {
         if let replacementConversationID {
             await openConversation(replacementConversationID)
         }
+    }
+
+    func setConversationPinned(_ id: UUID, isPinned: Bool) {
+        guard conversations.contains(where: { $0.id == id }) else { return }
+        if isPinned {
+            guard pinnedConversationIDs.insert(id).inserted else { return }
+        } else {
+            guard pinnedConversationIDs.remove(id) != nil else { return }
+        }
+        persistPinnedConversationIDs()
     }
 
     func renameConversation(_ id: UUID, to title: String) {
@@ -402,6 +430,13 @@ final class AppState {
         guard let index = conversations.firstIndex(where: { $0.id == conversation.id }) else { return }
         conversations[index] = conversation
         conversations.sort { $0.updatedAt > $1.updatedAt }
+    }
+
+    private func persistPinnedConversationIDs() {
+        UserDefaults.standard.set(
+            pinnedConversationIDs.map { $0.uuidString },
+            forKey: "pinnedConversationIDs"
+        )
     }
 
     private func persistConversations() {

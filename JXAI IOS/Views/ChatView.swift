@@ -180,8 +180,20 @@ struct ChatView: View {
 
                 if !appState.conversations.isEmpty {
                     Divider()
-                    ForEach(appState.conversations) { conversation in
+                    ForEach(appState.historyConversations) { conversation in
                         Menu {
+                            Button {
+                                appState.setConversationPinned(
+                                    conversation.id,
+                                    isPinned: !appState.isConversationPinned(conversation.id)
+                                )
+                            } label: {
+                                if appState.isConversationPinned(conversation.id) {
+                                    Label("Unpin conversation", systemImage: "pin.slash")
+                                } else {
+                                    Label("Pin conversation", systemImage: "pin")
+                                }
+                            }
                             Button {
                                 Task { await appState.openConversation(conversation.id) }
                             } label: {
@@ -202,9 +214,14 @@ struct ChatView: View {
                                 Label("Delete conversation", systemImage: "trash")
                             }
                         } label: {
-                            if conversation.id == appState.activeConversationID {
-                                Label(conversation.title, systemImage: "checkmark")
-                            } else {
+                            HStack(spacing: 6) {
+                                if conversation.id == appState.activeConversationID {
+                                    Image(systemName: "checkmark")
+                                }
+                                if appState.isConversationPinned(conversation.id) {
+                                    Image(systemName: "pin.fill")
+                                        .foregroundStyle(.secondary)
+                                }
                                 Text(conversation.title)
                             }
                         }
