@@ -209,6 +209,34 @@ final class AppState {
         persistConversations()
     }
 
+    func importMarkdownTranscript(from url: URL) {
+        let hasSecurityScope = url.startAccessingSecurityScopedResource()
+        defer {
+            if hasSecurityScope {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        do {
+            let markdown = try String(contentsOf: url, encoding: .utf8)
+            guard let parsed = MarkdownTranscriptParser.parse(markdown) else {
+                errorMessage = "The selected file isn't a transcript exported by this app."
+                return
+            }
+            conversations.insert(
+                ChatConversation(title: parsed.title, messages: parsed.messages),
+                at: 0
+            )
+            persistConversations()
+        } catch {
+            reportImportError(error)
+        }
+    }
+
+    func reportImportError(_ error: Error) {
+        errorMessage = "Could not import transcript: \(error.localizedDescription)"
+    }
+
     func deleteConversation(_ id: UUID) async {
         guard conversations.contains(where: { $0.id == id }) else { return }
         let wasActive = activeConversationID == id

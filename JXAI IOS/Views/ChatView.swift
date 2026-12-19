@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 private struct ConversationBottomPositionKey: PreferenceKey {
     static var defaultValue: CGFloat = .infinity
@@ -21,6 +22,7 @@ struct ChatView: View {
 
     @State private var presentedSheet: PresentedSheet?
     @State private var isShowingError = false
+    @State private var isImportingMarkdown = false
     @State private var draft = ""
     @State private var isFollowingLatestMessage = true
     @State private var pendingDeletionConversationID: UUID?
@@ -72,6 +74,20 @@ struct ChatView: View {
                     .presentationDragIndicator(.visible)
             case .conversationHistory:
                 ConversationHistoryView(appState: appState)
+            }
+        }
+        .fileImporter(
+            isPresented: $isImportingMarkdown,
+            allowedContentTypes: [UTType(filenameExtension: "md", conformingTo: .text) ?? .plainText],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                appState.importMarkdownTranscript(from: url)
+            case .failure(let error):
+                guard (error as? CocoaError)?.code != .userCancelled else { return }
+                appState.reportImportError(error)
             }
         }
         .confirmationDialog(
@@ -204,6 +220,12 @@ struct ChatView: View {
                     presentedSheet = .conversationHistory
                 } label: {
                     Label("Search conversations", systemImage: "magnifyingglass")
+                }
+
+                Button {
+                    isImportingMarkdown = true
+                } label: {
+                    Label("Import Markdown", systemImage: "square.and.arrow.down")
                 }
 
                 if !appState.conversations.isEmpty {
