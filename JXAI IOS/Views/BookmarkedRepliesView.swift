@@ -6,13 +6,6 @@ struct BookmarkedRepliesView: View {
     let appState: AppState
     let onSelectReply: (UUID) -> Void
 
-    private var conversationIDs: [UUID] {
-        var seen = Set<UUID>()
-        return appState.bookmarkedReplies.compactMap { reply in
-            seen.insert(reply.conversationID).inserted ? reply.conversationID : nil
-        }
-    }
-
     var body: some View {
         NavigationStack {
             Group {
@@ -23,19 +16,8 @@ struct BookmarkedRepliesView: View {
                         description: Text("Bookmark an assistant reply to find it here.")
                     )
                 } else {
-                    List {
-                        ForEach(conversationIDs, id: \.self) { conversationID in
-                            let replies = appState.bookmarkedReplies.filter {
-                                $0.conversationID == conversationID
-                            }
-                            if let title = replies.first?.conversationTitle {
-                                Section(title) {
-                                    ForEach(replies) { reply in
-                                        replyRow(reply)
-                                    }
-                                }
-                            }
-                        }
+                    List(appState.bookmarkedReplies) { reply in
+                        replyRow(reply)
                     }
                     .listStyle(.insetGrouped)
                 }
@@ -61,11 +43,18 @@ struct BookmarkedRepliesView: View {
             }
         } label: {
             HStack(alignment: .top, spacing: 12) {
-                Text(reply.content)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(reply.conversationTitle)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+
+                    Text(reply.content)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
 
                 Spacer(minLength: 0)
 
