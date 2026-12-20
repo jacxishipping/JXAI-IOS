@@ -19,7 +19,12 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>JXAI uses Face ID to unlock the app so your conversations stay private on this device.</string>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>LaunchMark</string>
+	</dict>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>
 		<string>UIInterfaceOrientationLandscapeLeft</string>

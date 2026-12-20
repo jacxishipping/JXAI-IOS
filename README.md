@@ -9,6 +9,7 @@ A native SwiftUI GGUF chat client. Models are fetched from Hugging Face into the
 - **Conversations:** offline persistence, search across titles and messages, rename, pin, delete, and folders that can be created, renamed, and deleted, with conversations moved into or out of them from history.
 - **In-chat tools:** find in the open conversation with match count and previous/next navigation, jump to any user prompt in a long chat, edit and resend user messages, regenerate, continue a reply that hit the token limit or was stopped, branch a conversation from any reply, copy, bookmark replies, share or export Markdown transcripts, import transcripts, and read replies aloud with a configurable system voice and speech rate.
 - **Privacy and backup:** an optional Face ID / device-passcode app lock for launch and returning from the background, plus a single-file backup and restore of conversations, folders, pins, bookmarks, prompt presets, and settings.
+- **Branding:** a generated app icon and a matching dark launch screen plus animated in-app splash built around the chip-and-waveform mark, with a teal accent color for both appearances.
 - **Privacy:** no account, no analytics, no cloud inference. Conversations and models stay in the app’s Application Support directory; everything except model downloads works with the network off.
 
 ## Data recovered after a failure
