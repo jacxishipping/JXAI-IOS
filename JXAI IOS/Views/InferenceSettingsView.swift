@@ -8,10 +8,23 @@ struct InferenceSettingsView: View {
     @State private var presetNameDraft = ""
     @State private var presetToRenameID: UUID?
     @State private var isShowingPresetNamePrompt = false
+    @State private var generationPresetNameDraft = ""
+    @State private var generationPresetToRenameID: UUID?
+    @State private var isShowingGenerationPresetNamePrompt = false
 
     private var selectedPromptPresetID: UUID? {
         appState.systemPromptPresets.first {
             $0.prompt == appState.inferenceSettings.systemPrompt
+        }?.id
+    }
+
+    private var selectedGenerationPresetID: UUID? {
+        appState.inferenceSettings.generationPresets.first {
+            $0.matches(
+                temperature: appState.inferenceSettings.temperature,
+                topP: appState.inferenceSettings.topP,
+                maxTokens: appState.inferenceSettings.maxTokens
+            )
         }?.id
     }
 
@@ -122,6 +135,81 @@ struct InferenceSettingsView: View {
                     Stepper(value: $appState.inferenceSettings.maxTokens, in: 64...2048, step: 64) {
                         LabeledContent("Maximum new tokens", value: "\(appState.inferenceSettings.maxTokens)")
                     }
+                }
+
+                Section("Generation presets") {
+                    if appState.inferenceSettings.generationPresets.isEmpty {
+                        Text("Save the current temperature, top-p, and maximum new tokens as a preset to reuse them.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(appState.inferenceSettings.generationPresets) { preset in
+                            HStack(spacing: 8) {
+                                Button {
+                                    appState.applyGenerationPreset(preset.id)
+                                } label: {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(preset.name)
+                                                .foregroundStyle(.primary)
+                                            Text(generationPresetSummary(preset))
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer(minLength: 8)
+                                        if selectedGenerationPresetID == preset.id {
+                                            Image(systemName: "checkmark")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(Color.accentColor)
+                                                .accessibilityHidden(true)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(selectedGenerationPresetID == preset.id ? .isSelected : [])
+
+                                Menu {
+                                    Button {
+                                        beginRenamingGenerationPreset(preset)
+                                    } label: {
+                                        Label("Rename", systemImage: "pencil")
+                                    }
+                                    Button(role: .destructive) {
+                                        appState.deleteGenerationPreset(preset.id)
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis")
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 36, height: 40)
+                                        .contentShape(Rectangle())
+                                }
+                                .accessibilityLabel("Actions for \(preset.name)")
+                            }
+                        }
+                    }
+
+                    Button {
+                        beginSavingGenerationPreset()
+                    } label: {
+                        Label("Save current settings", systemImage: "plus")
+                    }
+                }
+                .alert(
+                    generationPresetToRenameID == nil ? "Save generation preset" : "Rename generation preset",
+                    isPresented: $isShowingGenerationPresetNamePrompt
+                ) {
+                    TextField("Preset name", text: $generationPresetNameDraft)
+                    Button(generationPresetToRenameID == nil ? "Save" : "Rename", action: saveGenerationPresetName)
+                        .disabled(generationPresetNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Cancel", role: .cancel) {
+                        generationPresetToRenameID = nil
+                        generationPresetNameDraft = ""
+                    }
+                } message: {
+                    Text(generationPresetToRenameID == nil ? "Give this preset a name." : "Choose a new name for this preset.")
                 }
 
                 Section("Speech") {
@@ -264,6 +352,38 @@ struct InferenceSettingsView: View {
                 Text(presetToRenameID == nil ? "Give this prompt a name." : "Choose a new name for this preset.")
             }
         }
+    }
+
+    private func generationPresetSummary(_ preset: GenerationPreset) -> String {
+        let temperature = preset.temperature.formatted(.number.precision(.fractionLength(2)))
+        let topP = preset.topP.formatted(.number.precision(.fractionLength(2)))
+        return "Temp \(temperature) · Top-p \(topP) · \(preset.maxTokens) tokens"
+    }
+
+    private func beginSavingGenerationPreset() {
+        generationPresetToRenameID = nil
+        generationPresetNameDraft = ""
+        isShowingGenerationPresetNamePrompt = true
+    }
+
+    private func beginRenamingGenerationPreset(_ preset: GenerationPreset) {
+        generationPresetToRenameID = preset.id
+        generationPresetNameDraft = preset.name
+        isShowingGenerationPresetNamePrompt = true
+    }
+
+    private func saveGenerationPresetName() {
+        let name = generationPresetNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+
+        if let generationPresetToRenameID {
+            appState.renameGenerationPreset(generationPresetToRenameID, to: name)
+        } else {
+            appState.saveGenerationPreset(named: name)
+        }
+        isShowingGenerationPresetNamePrompt = false
+        generationPresetToRenameID = nil
+        generationPresetNameDraft = ""
     }
 
     private func beginSavingPromptPreset() {

@@ -178,6 +178,39 @@ final class AppState {
         inferenceSettings.systemPrompt = preset.prompt
     }
 
+    func saveGenerationPreset(named name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        inferenceSettings.generationPresets.append(
+            GenerationPreset(
+                name: name,
+                temperature: inferenceSettings.temperature,
+                topP: inferenceSettings.topP,
+                maxTokens: inferenceSettings.maxTokens
+            )
+        )
+    }
+
+    func renameGenerationPreset(_ id: UUID, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty,
+              let index = inferenceSettings.generationPresets.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        inferenceSettings.generationPresets[index].name = name
+    }
+
+    func applyGenerationPreset(_ id: UUID) {
+        guard let preset = inferenceSettings.generationPresets.first(where: { $0.id == id }) else { return }
+        inferenceSettings.temperature = preset.temperature
+        inferenceSettings.topP = preset.topP
+        inferenceSettings.maxTokens = preset.maxTokens
+    }
+
+    func deleteGenerationPreset(_ id: UUID) {
+        inferenceSettings.generationPresets.removeAll { $0.id == id }
+    }
+
     var currentConversation: ChatConversation? {
         conversations.first { $0.id == activeConversationID }
     }

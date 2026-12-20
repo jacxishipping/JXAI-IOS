@@ -37,6 +37,7 @@ struct InferenceSettings: Codable, Equatable, Sendable {
     var systemPrompt = ""
     var speechRate = 0.5
     var speechVoiceIdentifier: String?
+    var generationPresets: [GenerationPreset] = []
 
     init() {}
 
@@ -51,6 +52,7 @@ struct InferenceSettings: Codable, Equatable, Sendable {
         case systemPrompt
         case speechRate
         case speechVoiceIdentifier
+        case generationPresets
     }
 
     init(from decoder: Decoder) throws {
@@ -66,6 +68,7 @@ struct InferenceSettings: Codable, Equatable, Sendable {
         systemPrompt = try container.decodeIfPresent(String.self, forKey: .systemPrompt) ?? defaults.systemPrompt
         speechRate = try container.decodeIfPresent(Double.self, forKey: .speechRate) ?? defaults.speechRate
         speechVoiceIdentifier = try container.decodeIfPresent(String.self, forKey: .speechVoiceIdentifier)
+        generationPresets = try container.decodeIfPresent([GenerationPreset].self, forKey: .generationPresets) ?? []
     }
 
     var modelConfiguration: InferenceModelConfiguration {
