@@ -218,6 +218,19 @@ struct InferenceSettingsView: View {
                             set: { appState.appLock.setLockEnabled($0) }
                         )
                     )
+                    if appState.appLock.isLockEnabled {
+                        Picker(
+                            "Lock after leaving",
+                            selection: Binding(
+                                get: { appState.appLock.gracePeriod },
+                                set: { appState.appLock.setGracePeriod($0) }
+                            )
+                        ) {
+                            ForEach(LockGracePeriod.allCases) { period in
+                                Text(period.title).tag(period)
+                            }
+                        }
+                    }
                     if let message = appState.appLock.errorMessage {
                         Text(message)
                             .font(.caption)
@@ -226,7 +239,7 @@ struct InferenceSettingsView: View {
                 } header: {
                     Text("Privacy")
                 } footer: {
-                    Text("When on, JXAI asks for Face ID or your device passcode whenever the app opens or returns from the background. Inference and speech stop while it is locked.")
+                    Text("When on, JXAI asks for Face ID or your device passcode when it opens, and after it has been in the background longer than the chosen timing. Inference and speech stop while it is locked.")
                 }
             }
             .navigationTitle("Inference settings")

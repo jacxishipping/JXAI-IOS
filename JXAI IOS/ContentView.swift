@@ -35,12 +35,17 @@ struct ContentView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background {
+            switch phase {
+            case .background:
                 if appState.appLock.isLockEnabled {
                     appState.stopGeneration()
                 }
                 appState.persistStateForBackground()
-                appState.appLock.lockIfEnabled()
+                appState.appLock.handleEnteredBackground()
+            case .active:
+                appState.appLock.handleBecameActive()
+            default:
+                break
             }
         }
     }
