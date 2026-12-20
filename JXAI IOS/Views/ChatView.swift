@@ -255,6 +255,16 @@ struct ChatView: View {
                     ) {
                         Label("Export Markdown", systemImage: "doc.text")
                     }
+                    ShareLink(
+                        item: PDFTranscriptFile(
+                            title: conversation.title,
+                            messages: conversation.messages
+                        ),
+                        subject: Text(conversation.title),
+                        preview: SharePreview(conversation.title)
+                    ) {
+                        Label("Export PDF", systemImage: "doc.richtext")
+                    }
                     Divider()
                 }
 
