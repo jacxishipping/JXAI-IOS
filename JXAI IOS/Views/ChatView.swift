@@ -9,6 +9,11 @@ private struct ConversationBottomPositionKey: PreferenceKey {
     }
 }
 
+private struct FindScrollRequest: Equatable {
+    let id = UUID()
+    let messageID: UUID
+}
+
 struct ChatView: View {
     private enum PresentedSheet: String, Identifiable {
         case modelLibrary
@@ -35,6 +40,11 @@ struct ChatView: View {
     @State private var renameDraft = ""
     @State private var isShowingRenamePrompt = false
     @FocusState private var isRenameFieldFocused: Bool
+    @State private var isShowingFindBar = false
+    @State private var findQuery = ""
+    @State private var currentFindMatchIndex = 0
+    @State private var findScrollRequest: FindScrollRequest?
+    @FocusState private var isFindFieldFocused: Bool
 
     private let bottomID = "conversation-bottom"
 
@@ -49,6 +59,9 @@ struct ChatView: View {
                     presentedSheet = .modelLibrary
                 }
             } else {
+                if isShowingFindBar {
+                    findBar
+                }
                 conversationView
             }
         }
@@ -130,6 +143,15 @@ struct ChatView: View {
             Button("OK") { appState.dismissError() }
         } message: {
             Text(appState.errorMessage ?? "Please try again.")
+        }
+        .onChange(of: appState.activeConversationID) { _, _ in
+            if isShowingFindBar {
+                dismissFind()
+            }
+        }
+        .onChange(of: findQuery) { _, query in
+            currentFindMatchIndex = 0
+            scrollToFirstMatch(for: query)
         }
     }
 
@@ -232,6 +254,13 @@ struct ChatView: View {
                 } label: {
                     Label("Search conversations", systemImage: "magnifyingglass")
                 }
+
+                Button {
+                    beginFinding()
+                } label: {
+                    Label("Find in conversation", systemImage: "text.magnifyingglass")
+                }
+                .disabled(appState.currentConversation?.messages.isEmpty ?? true)
 
                 Button {
                     presentedSheet = .conversationFolders
@@ -420,6 +449,7 @@ struct ChatView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 22) {
                         if let conversation = appState.currentConversation {
+                            let highlightedMessageID = currentFindMatchMessageID
                             if conversation.messages.isEmpty {
                                 ReadyConversationState(modelName: appState.activeModel?.displayName ?? "")
                                     .frame(maxWidth: .infinity, minHeight: 300, alignment: .center)
@@ -431,6 +461,7 @@ struct ChatView: View {
                                     isGenerating: appState.isGenerating,
                                     isBookmarked: appState.isMessageBookmarked(message.id),
                                     isSpeaking: appState.speakingMessageID == message.id,
+                                    isFindHighlighted: highlightedMessageID == message.id,
                                     canEditUserMessage: !appState.isGenerating
                                         && !appState.isLoadingModel
                                         && appState.activeModel != nil
@@ -492,6 +523,13 @@ struct ChatView: View {
                     }
                     pendingBookmarkedMessageID = nil
                 }
+                .onChange(of: findScrollRequest) { _, request in
+                    guard let request else { return }
+                    isFollowingLatestMessage = false
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        proxy.scrollTo(request.messageID, anchor: .center)
+                    }
+                }
                 .onAppear {
                     isFollowingLatestMessage = true
                     proxy.scrollTo(bottomID, anchor: .bottom)
@@ -523,6 +561,160 @@ struct ChatView: View {
     private func scrollToLatestIfFollowing(_ proxy: ScrollViewProxy) {
         guard isFollowingLatestMessage else { return }
         proxy.scrollTo(bottomID, anchor: .bottom)
+    }
+
+    private var trimmedFindQuery: String {
+        findQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var findMatches: [ConversationMatch] {
+        guard isShowingFindBar, !trimmedFindQuery.isEmpty else { return [] }
+        return ConversationSearch.matches(
+            in: appState.currentConversation?.messages ?? [],
+            query: trimmedFindQuery
+        )
+    }
+
+    private var currentFindMatch: ConversationMatch? {
+        let matches = findMatches
+        guard !matches.isEmpty else { return nil }
+        return matches[min(max(0, currentFindMatchIndex), matches.count - 1)]
+    }
+
+    private var currentFindMatchMessageID: UUID? {
+        guard isShowingFindBar, !trimmedFindQuery.isEmpty else { return nil }
+        return currentFindMatch?.messageID
+    }
+
+    private var findCountText: String {
+        guard !trimmedFindQuery.isEmpty else { return "" }
+        let matches = findMatches
+        guard !matches.isEmpty else { return "No matches" }
+        let current = min(max(0, currentFindMatchIndex), matches.count - 1)
+        return "\(current + 1) of \(matches.count)"
+    }
+
+    private var findBar: some View {
+        let hasMatches = !findMatches.isEmpty
+        return HStack(spacing: 8) {
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+
+                TextField("Find in conversation", text: $findQuery)
+                    .font(.subheadline)
+                    .textFieldStyle(.plain)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .focused($isFindFieldFocused)
+                    .onSubmit(goToNextMatch)
+                    .accessibilityLabel("Find in conversation")
+            }
+            .padding(.horizontal, 11)
+            .frame(height: 38)
+            .background(
+                Color(.secondarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            }
+
+            if !trimmedFindQuery.isEmpty {
+                Text(findCountText)
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .fixedSize()
+                    .accessibilityLabel(findCountText)
+            }
+
+            HStack(spacing: 0) {
+                Button(action: goToPreviousMatch) {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(width: 32, height: 38)
+                        .contentShape(Rectangle())
+                }
+                .disabled(!hasMatches)
+                .accessibilityLabel("Previous match")
+
+                Button(action: goToNextMatch) {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(width: 32, height: 38)
+                        .contentShape(Rectangle())
+                }
+                .disabled(!hasMatches)
+                .accessibilityLabel("Next match")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(hasMatches ? Color.primary : Color.secondary.opacity(0.45))
+
+            Button(action: dismissFind) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 30, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close find")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color(.systemBackground))
+    }
+
+    private func beginFinding() {
+        isShowingFindBar = true
+        Task { @MainActor in
+            await Task.yield()
+            guard isShowingFindBar else { return }
+            isFindFieldFocused = true
+        }
+    }
+
+    private func dismissFind() {
+        isShowingFindBar = false
+        isFindFieldFocused = false
+        findQuery = ""
+        currentFindMatchIndex = 0
+        findScrollRequest = nil
+    }
+
+    private func goToNextMatch() {
+        stepFindMatch(by: 1)
+    }
+
+    private func goToPreviousMatch() {
+        stepFindMatch(by: -1)
+    }
+
+    private func stepFindMatch(by offset: Int) {
+        let matches = findMatches
+        guard !matches.isEmpty else { return }
+        let current = min(max(0, currentFindMatchIndex), matches.count - 1)
+        let next = (current + offset + matches.count) % matches.count
+        currentFindMatchIndex = next
+        findScrollRequest = FindScrollRequest(messageID: matches[next].messageID)
+    }
+
+    private func scrollToFirstMatch(for query: String) {
+        let matches = ConversationSearch.matches(
+            in: appState.currentConversation?.messages ?? [],
+            query: query
+        )
+        guard let first = matches.first else {
+            findScrollRequest = nil
+            return
+        }
+        findScrollRequest = FindScrollRequest(messageID: first.messageID)
     }
 
     private func saveRename() {

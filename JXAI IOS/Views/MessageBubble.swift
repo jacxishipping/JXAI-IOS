@@ -7,6 +7,7 @@ struct MessageBubble: View {
     let isGenerating: Bool
     let isBookmarked: Bool
     let isSpeaking: Bool
+    let isFindHighlighted: Bool
     let canEditUserMessage: Bool
     let onRegenerate: () -> Void
     let onEditAndResend: (UUID, String) -> Void
@@ -58,6 +59,12 @@ struct MessageBubble: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
                         .background(Color.primary.opacity(0.88), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .overlay {
+                            if isFindHighlighted {
+                                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                    .strokeBorder(Color.accentColor, lineWidth: 2)
+                            }
+                        }
                         .accessibilityLabel("You: \(message.content)")
 
                     if canEditUserMessage {
@@ -76,7 +83,9 @@ struct MessageBubble: View {
     }
 
     private var markdownContent: AttributedString {
-        (try? AttributedString(markdown: message.content)) ?? AttributedString(message.content)
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: message.content, options: options))
+            ?? AttributedString(message.content)
     }
 
     var body: some View {
@@ -170,6 +179,20 @@ struct MessageBubble: View {
                     }
                 }
                 Spacer(minLength: 0)
+            }
+            .background {
+                if isFindHighlighted {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(Color.accentColor.opacity(0.07))
+                        .padding(-8)
+                }
+            }
+            .overlay {
+                if isFindHighlighted {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(Color.accentColor.opacity(0.8), lineWidth: 1.5)
+                        .padding(-8)
+                }
             }
             .accessibilityElement(children: .contain)
         }

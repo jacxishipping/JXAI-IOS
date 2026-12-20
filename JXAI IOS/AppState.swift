@@ -55,11 +55,12 @@ final class AppState {
             restoredConversations[index].messages.removeLast()
             removedIncompleteResponse = true
         }
-        conversations = restoredConversations
+
         let restoredConversationIDs = Set(restoredConversations.map(\.id))
         let savedPinnedConversationIDs = (UserDefaults.standard.stringArray(forKey: "pinnedConversationIDs") ?? [])
             .compactMap { UUID(uuidString: $0) }
-        pinnedConversationIDs = Set(savedPinnedConversationIDs).intersection(restoredConversationIDs)
+        let restoredPinnedConversationIDs = Set(savedPinnedConversationIDs).intersection(restoredConversationIDs)
+
         let restoredAssistantMessageIDs = Set(
             restoredConversations.flatMap(\.messages)
                 .filter { $0.role == .assistant && !$0.content.isEmpty }
@@ -67,25 +68,29 @@ final class AppState {
         )
         let savedBookmarkedMessageIDs = (UserDefaults.standard.stringArray(forKey: "bookmarkedMessageIDs") ?? [])
             .compactMap { UUID(uuidString: $0) }
-        bookmarkedMessageIDs = Set(savedBookmarkedMessageIDs).intersection(restoredAssistantMessageIDs)
+        let restoredBookmarkedMessageIDs = Set(savedBookmarkedMessageIDs)
+            .intersection(restoredAssistantMessageIDs)
 
+        let restoredActiveConversationID: UUID
         if let savedID = UserDefaults.standard.string(forKey: "activeConversationID"),
            let id = UUID(uuidString: savedID),
            restoredConversations.contains(where: { $0.id == id }) {
-            activeConversationID = id
+            restoredActiveConversationID = id
         } else if let first = restoredConversations.first {
-            activeConversationID = first.id
+            restoredActiveConversationID = first.id
         } else {
-            activeConversationID = UUID()
-            conversations = [ChatConversation(id: activeConversationID)]
+            restoredActiveConversationID = UUID()
+            restoredConversations = [ChatConversation(id: restoredActiveConversationID)]
         }
 
+        var restoredFolders: [ConversationFolder] = []
         if let data = UserDefaults.standard.data(forKey: "conversationFolders"),
            let savedFolders = try? JSONDecoder().decode([ConversationFolder].self, from: data) {
-            conversationFolders = savedFolders
+            restoredFolders = savedFolders
         }
-        let validConversationIDs = Set(conversations.map(\.id))
-        let validFolderIDs = Set(conversationFolders.map(\.id))
+        let validConversationIDs = Set(restoredConversations.map(\.id))
+        let validFolderIDs = Set(restoredFolders.map(\.id))
+        var restoredFolderAssignments: [UUID: UUID] = [:]
         if let data = UserDefaults.standard.data(forKey: "conversationFolderAssignments"),
            let savedAssignments = try? JSONDecoder().decode([String: String].self, from: data) {
             for (conversationIDString, folderIDString) in savedAssignments {
@@ -95,21 +100,38 @@ final class AppState {
                       validFolderIDs.contains(folderID) else {
                     continue
                 }
-                conversationFolderAssignments[conversationID] = folderID
+                restoredFolderAssignments[conversationID] = folderID
             }
         }
 
+        let restoredSettings: InferenceSettings
         if let data = UserDefaults.standard.data(forKey: "inferenceSettings"),
            let savedSettings = try? JSONDecoder().decode(InferenceSettings.self, from: data) {
-            inferenceSettings = savedSettings
+            restoredSettings = savedSettings
         } else {
-            inferenceSettings = InferenceSettings()
+            restoredSettings = InferenceSettings()
         }
+
+        let restoredPresets: [SystemPromptPreset]
         if let data = UserDefaults.standard.data(forKey: "systemPromptPresets"),
            let savedPresets = try? JSONDecoder().decode([SystemPromptPreset].self, from: data) {
-            systemPromptPresets = savedPresets
+            restoredPresets = savedPresets
+        } else {
+            restoredPresets = []
         }
-        selectedModelID = UserDefaults.standard.string(forKey: "selectedModelID")
+
+        let restoredModelID = UserDefaults.standard.string(forKey: "selectedModelID")
+
+        conversations = restoredConversations
+        activeConversationID = restoredActiveConversationID
+        inferenceSettings = restoredSettings
+        conversationFolders = restoredFolders
+        conversationFolderAssignments = restoredFolderAssignments
+        pinnedConversationIDs = restoredPinnedConversationIDs
+        bookmarkedMessageIDs = restoredBookmarkedMessageIDs
+        systemPromptPresets = restoredPresets
+        selectedModelID = restoredModelID
+
         if removedIncompleteResponse {
             persistConversations()
         }
@@ -226,7 +248,12 @@ final class AppState {
             }) else {
                 continue
             }
-            speechPlayback.toggle(messageID: message.id, text: message.content)
+            speechPlayback.toggle(
+                messageID: message.id,
+                text: message.content,
+                voiceIdentifier: inferenceSettings.speechVoiceIdentifier,
+                rate: inferenceSettings.speechRate
+            )
             return
         }
     }
@@ -432,6 +459,20 @@ final class AppState {
         persistConversationFolders()
     }
 
+    func deleteConversationFolder(_ id: UUID) {
+        guard let index = conversationFolders.firstIndex(where: { $0.id == id }) else { return }
+        conversationFolders.remove(at: index)
+        persistConversationFolders()
+        let assignedConversationIDs = conversationFolderAssignments
+            .filter { $0.value == id }
+            .map(\.key)
+        guard !assignedConversationIDs.isEmpty else { return }
+        for conversationID in assignedConversationIDs {
+            conversationFolderAssignments.removeValue(forKey: conversationID)
+        }
+        persistConversationFolderAssignments()
+    }
+
     func moveConversation(_ conversationID: UUID, toFolder folderID: UUID?) {
         guard conversations.contains(where: { $0.id == conversationID }) else { return }
         if let folderID, !conversationFolders.contains(where: { $0.id == folderID }) {
@@ -578,6 +619,16 @@ final class AppState {
 
     func dismissError() {
         errorMessage = nil
+    }
+
+    func persistStateForBackground() {
+        speechPlayback.stop()
+        persistConversations()
+        persistConversationFolders()
+        persistConversationFolderAssignments()
+        persistPinnedConversationIDs()
+        persistBookmarkedMessageIDs()
+        persistSystemPromptPresets()
     }
 
     private func handleMemoryWarning() {

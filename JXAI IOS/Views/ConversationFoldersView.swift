@@ -8,6 +8,9 @@ struct ConversationFoldersView: View {
     @State private var folderNameDraft = ""
     @State private var folderToRenameID: UUID?
     @State private var isShowingFolderNamePrompt = false
+    @State private var folderPendingDeletionID: UUID?
+    @State private var folderPendingDeletionName = ""
+    @State private var isShowingDeleteConfirmation = false
 
     var body: some View {
         NavigationStack {
@@ -56,6 +59,13 @@ struct ConversationFoldersView: View {
                                     } label: {
                                         Label("Rename", systemImage: "pencil")
                                     }
+                                    Button(role: .destructive) {
+                                        folderPendingDeletionID = folder.id
+                                        folderPendingDeletionName = folder.name
+                                        isShowingDeleteConfirmation = true
+                                    } label: {
+                                        Label("Delete Folder", systemImage: "trash")
+                                    }
                                 } label: {
                                     Image(systemName: "ellipsis")
                                         .foregroundStyle(.secondary)
@@ -96,6 +106,24 @@ struct ConversationFoldersView: View {
                 }
             } message: {
                 Text(folderToRenameID == nil ? "Choose a name for this folder." : "Enter a new name for this folder.")
+            }
+            .confirmationDialog(
+                "Delete folder?",
+                isPresented: $isShowingDeleteConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Delete Folder", role: .destructive) {
+                    guard let folderID = folderPendingDeletionID else { return }
+                    appState.deleteConversationFolder(folderID)
+                    folderPendingDeletionID = nil
+                    folderPendingDeletionName = ""
+                }
+                Button("Cancel", role: .cancel) {
+                    folderPendingDeletionID = nil
+                    folderPendingDeletionName = ""
+                }
+            } message: {
+                Text("“\(folderPendingDeletionName)” will be removed. Its conversations stay saved and become unfiled.")
             }
         }
         .presentationDragIndicator(.visible)

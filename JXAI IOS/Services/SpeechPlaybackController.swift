@@ -14,7 +14,7 @@ final class SpeechPlaybackController: NSObject, AVSpeechSynthesizerDelegate {
         synthesizer.delegate = self
     }
 
-    func toggle(messageID: UUID, text: String) {
+    func toggle(messageID: UUID, text: String, voiceIdentifier: String?, rate: Double) {
         if speakingMessageID == messageID {
             stop()
             return
@@ -24,17 +24,45 @@ final class SpeechPlaybackController: NSObject, AVSpeechSynthesizerDelegate {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
 
         let utterance = AVSpeechUtterance(string: text)
+        if let voiceIdentifier, let voice = AVSpeechSynthesisVoice(identifier: voiceIdentifier) {
+            utterance.voice = voice
+        }
+        utterance.rate = Float(
+            min(
+                Double(AVSpeechUtteranceMaximumSpeechRate),
+                max(Double(AVSpeechUtteranceMinimumSpeechRate), rate)
+            )
+        )
         activeUtteranceID = ObjectIdentifier(utterance)
         speakingMessageID = messageID
+        activateAudioSession()
         synthesizer.speak(utterance)
     }
 
     func stop() {
+        let wasSpeaking = speakingMessageID != nil || synthesizer.isSpeaking
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
         activeUtteranceID = nil
         speakingMessageID = nil
+        if wasSpeaking {
+            deactivateAudioSession()
+        }
+    }
+
+    private func activateAudioSession() {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+            try session.setActive(true)
+        } catch {
+            // Spoken playback still runs on the current audio route.
+        }
+    }
+
+    private func deactivateAudioSession() {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     nonisolated func speechSynthesizer(
@@ -61,5 +89,6 @@ final class SpeechPlaybackController: NSObject, AVSpeechSynthesizerDelegate {
         guard activeUtteranceID == utteranceID else { return }
         activeUtteranceID = nil
         speakingMessageID = nil
+        deactivateAudioSession()
     }
 }

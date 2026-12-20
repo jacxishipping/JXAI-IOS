@@ -2,6 +2,19 @@
 
 A native SwiftUI GGUF chat client. Models are fetched from Hugging Face into the app’s Application Support directory; llama.cpp loads the local file and runs inference with Metal, Flash Attention, and Q4_0 K/V cache. Chat history is stored as local JSON. After a model is downloaded, generation works without a network connection.
 
+## What the app does
+
+- **Model library:** curated GGUF starter catalog, Files app import, RAM suitability badges, storage readout, resumable downloads with pause/resume/cancel, and safe deletion.
+- **Local inference:** context length, GPU layers, K/V cache type, Flash Attention, temperature, top-p, max new tokens, and system prompt presets, with live token rates, time to first token, K/V cache estimate, and memory usage.
+- **Conversations:** offline persistence, search across titles and messages, rename, pin, delete, and folders that can be created, renamed, and deleted, with conversations moved into or out of them from history.
+- **In-chat tools:** find in the open conversation with match count and previous/next navigation, edit and resend user messages, regenerate, copy, bookmark replies, share or export Markdown transcripts, import transcripts, and read replies aloud with a configurable system voice and speech rate.
+- **Privacy:** no account, no analytics, no cloud inference. Conversations and models stay in the app’s Application Support directory; everything except model downloads works with the network off.
+
+## Data recovered after a failure
+
+Conversations are written atomically. If a saved conversations file cannot be decoded, it is copied to `Conversations/conversations-unreadable.json` before the app starts fresh, so the original data is not lost. Pending app state is flushed when the app moves to the background.
+
+
 ## Xcode setup
 
 1. Open `JXAI IOS.xcodeproj` in Xcode. In the app target’s **General** settings, set **iOS Deployment Target** to **17.0**. The source uses iOS 17-compatible SwiftUI APIs.

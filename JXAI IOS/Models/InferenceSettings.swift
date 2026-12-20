@@ -25,6 +25,7 @@ struct InferenceModelConfiguration: Codable, Equatable, Sendable {
 
 struct InferenceSettings: Codable, Equatable, Sendable {
     static let contextLengths = [2048, 4096, 8192]
+    static let speechRateRange = 0.3...0.8
 
     var contextLength = 4096
     var gpuLayers = 99
@@ -34,6 +35,38 @@ struct InferenceSettings: Codable, Equatable, Sendable {
     var topP = 0.9
     var maxTokens = 512
     var systemPrompt = ""
+    var speechRate = 0.5
+    var speechVoiceIdentifier: String?
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case contextLength
+        case gpuLayers
+        case kvCacheType
+        case flashAttentionEnabled
+        case temperature
+        case topP
+        case maxTokens
+        case systemPrompt
+        case speechRate
+        case speechVoiceIdentifier
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = InferenceSettings()
+        contextLength = try container.decodeIfPresent(Int.self, forKey: .contextLength) ?? defaults.contextLength
+        gpuLayers = try container.decodeIfPresent(Int.self, forKey: .gpuLayers) ?? defaults.gpuLayers
+        kvCacheType = try container.decodeIfPresent(KVCacheType.self, forKey: .kvCacheType) ?? defaults.kvCacheType
+        flashAttentionEnabled = try container.decodeIfPresent(Bool.self, forKey: .flashAttentionEnabled) ?? defaults.flashAttentionEnabled
+        temperature = try container.decodeIfPresent(Double.self, forKey: .temperature) ?? defaults.temperature
+        topP = try container.decodeIfPresent(Double.self, forKey: .topP) ?? defaults.topP
+        maxTokens = try container.decodeIfPresent(Int.self, forKey: .maxTokens) ?? defaults.maxTokens
+        systemPrompt = try container.decodeIfPresent(String.self, forKey: .systemPrompt) ?? defaults.systemPrompt
+        speechRate = try container.decodeIfPresent(Double.self, forKey: .speechRate) ?? defaults.speechRate
+        speechVoiceIdentifier = try container.decodeIfPresent(String.self, forKey: .speechVoiceIdentifier)
+    }
 
     var modelConfiguration: InferenceModelConfiguration {
         InferenceModelConfiguration(

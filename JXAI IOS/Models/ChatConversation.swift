@@ -30,11 +30,23 @@ struct ConversationStore {
     }
 
     func load() -> [ChatConversation] {
-        guard let data = try? Data(contentsOf: fileURL),
-              let conversations = try? JSONDecoder().decode([ChatConversation].self, from: data) else {
+        guard let data = try? Data(contentsOf: fileURL) else {
             return []
         }
-        return conversations.sorted { $0.updatedAt > $1.updatedAt }
+        do {
+            let conversations = try JSONDecoder().decode([ChatConversation].self, from: data)
+            return conversations.sorted { $0.updatedAt > $1.updatedAt }
+        } catch {
+            preserveUnreadableStore(data)
+            return []
+        }
+    }
+
+    private func preserveUnreadableStore(_ data: Data) {
+        let backupURL = fileURL
+            .deletingLastPathComponent()
+            .appendingPathComponent("conversations-unreadable.json")
+        try? data.write(to: backupURL, options: .atomic)
     }
 
     func save(_ conversations: [ChatConversation]) throws {

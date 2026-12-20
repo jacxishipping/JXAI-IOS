@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct InferenceSettingsView: View {
@@ -12,6 +13,14 @@ struct InferenceSettingsView: View {
         appState.systemPromptPresets.first {
             $0.prompt == appState.inferenceSettings.systemPrompt
         }?.id
+    }
+
+    private var selectedVoiceName: String {
+        guard let identifier = appState.inferenceSettings.speechVoiceIdentifier,
+              let voice = AVSpeechSynthesisVoice(identifier: identifier) else {
+            return "System default"
+        }
+        return voice.name
     }
 
     var body: some View {
@@ -112,6 +121,34 @@ struct InferenceSettingsView: View {
 
                     Stepper(value: $appState.inferenceSettings.maxTokens, in: 64...2048, step: 64) {
                         LabeledContent("Maximum new tokens", value: "\(appState.inferenceSettings.maxTokens)")
+                    }
+                }
+
+                Section("Speech") {
+                    NavigationLink {
+                        SpeechVoicePickerView(
+                            selectedVoiceIdentifier: $appState.inferenceSettings.speechVoiceIdentifier
+                        )
+                    } label: {
+                        LabeledContent("Voice", value: selectedVoiceName)
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Speech rate")
+                            Spacer()
+                            Text(appState.inferenceSettings.speechRate, format: .number.precision(.fractionLength(2)))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                        Slider(
+                            value: $appState.inferenceSettings.speechRate,
+                            in: InferenceSettings.speechRateRange,
+                            step: 0.05
+                        )
+                        Text("Used when reading replies aloud. 0.50 is the system default rate.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
 

@@ -678,21 +678,14 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
     }
 
     private func finishInterruptedDownload(error: Error, resumeData: Data?) {
-        var message = "Download paused: \(error.localizedDescription). Resume to continue."
+        let message: String
         if isInsufficientStorage(error) {
             message = "Not enough free storage to finish this download. Free space, then resume."
+        } else {
+            message = "Download paused: \(error.localizedDescription). Resume to continue."
         }
-        var recoverableData = resumeData ?? persistedDownload?.resumeData
-        if let urlError = error as? URLError,
-           [.resumeDataIsInvalid, .cannotResumeDownload].contains(urlError.code),
-           var saved = persistedDownload {
-            saved.resumeData = nil
-            saved.bytesReceived = 0
-            persistedDownload = saved
-            downloadedBytes = 0
-            recoverableData = nil
-        }
-        persistAsPaused(resumeData: recoverableData, error: message)
+        // Without fresh resume data the saved blob can be stale, so resuming restarts from zero.
+        persistAsPaused(resumeData: resumeData, error: message)
     }
 
     private func finishCompletedDownload(taskDescription: String, taskIdentifier: Int) {
