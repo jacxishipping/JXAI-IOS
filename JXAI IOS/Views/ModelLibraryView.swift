@@ -1,6 +1,22 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+private enum ModelLibraryFilter: String, CaseIterable, Identifiable {
+    case all
+    case onDevice
+    case fitsDevice
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: "All"
+        case .onDevice: "On Device"
+        case .fitsDevice: "Fits Device"
+        }
+    }
+}
+
 struct ModelLibraryView: View {
     let appState: AppState
 
@@ -10,6 +26,8 @@ struct ModelLibraryView: View {
     @State private var modelForDetails: GGUFModel?
     @State private var modelPendingDeletion: GGUFModel?
     @State private var isDeleteConfirmationPresented = false
+    @State private var searchText = ""
+    @State private var filter = ModelLibraryFilter.all
 
     private var isLibraryBusy: Bool {
         appState.isLoadingModel
@@ -19,6 +37,45 @@ struct ModelLibraryView: View {
             || appState.downloads.resumableDownloadModelID != nil
     }
 
+    private var trimmedSearchText: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var visibleCatalog: [GGUFModel] {
+        GGUFModel.catalog.filter(isVisible)
+    }
+
+    private var visibleImportedModels: [GGUFModel] {
+        appState.downloads.importedModels.filter(isVisible)
+    }
+
+    private var hasActiveFilters: Bool {
+        !trimmedSearchText.isEmpty || filter != .all
+    }
+
+    private func isVisible(_ model: GGUFModel) -> Bool {
+        if appState.activeModel?.id == model.id {
+            return true
+        }
+        let query = trimmedSearchText
+        if !query.isEmpty {
+            let matchesName = model.displayName.localizedStandardContains(query)
+                || model.fileName.localizedStandardContains(query)
+            guard matchesName else { return false }
+        }
+        switch filter {
+        case .all:
+            return true
+        case .onDevice:
+            return appState.downloads.isDownloaded(model)
+        case .fitsDevice:
+            let suitability = model.ramSuitability(
+                fileSizeBytes: appState.downloads.fileSizeBytes(for: model)
+            )
+            return suitability != .notRecommended
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -26,19 +83,26 @@ struct ModelLibraryView: View {
                     libraryIntro
                     storageCard
                     importButton
+                    filterControl
 
-                    sectionHeading("STARTER CATALOG", subtitle: "Curated GGUF models")
-                    VStack(spacing: 12) {
-                        ForEach(GGUFModel.catalog) { model in
-                            modelRow(model)
+                    if visibleCatalog.isEmpty && visibleImportedModels.isEmpty {
+                        emptyState
+                    } else {
+                        if !visibleCatalog.isEmpty {
+                            sectionHeading("STARTER CATALOG", subtitle: "Curated GGUF models")
+                            VStack(spacing: 12) {
+                                ForEach(visibleCatalog) { model in
+                                    modelRow(model)
+                                }
+                            }
                         }
-                    }
 
-                    if !appState.downloads.importedModels.isEmpty {
-                        sectionHeading("IMPORTED FROM FILES", subtitle: "Stored in this app’s Models folder")
-                        VStack(spacing: 12) {
-                            ForEach(appState.downloads.importedModels) { model in
-                                modelRow(model)
+                        if !visibleImportedModels.isEmpty {
+                            sectionHeading("IMPORTED FROM FILES", subtitle: "Stored in this app’s Models folder")
+                            VStack(spacing: 12) {
+                                ForEach(visibleImportedModels) { model in
+                                    modelRow(model)
+                                }
                             }
                         }
                     }
@@ -50,6 +114,11 @@ struct ModelLibraryView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Model library")
             .navigationBarTitleDisplayMode(.inline)
+            .searchable(
+                text: $searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "Search models"
+            )
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
@@ -108,6 +177,78 @@ struct ModelLibraryView: View {
         .task {
             appState.downloads.refreshLibrary()
         }
+    }
+
+    private var filterControl: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("Show models", selection: $filter) {
+                ForEach(ModelLibraryFilter.allCases) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityLabel("Filter models")
+
+            if hasActiveFilters {
+                Text(filterSummary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var filterSummary: String {
+        let visibleCount = visibleCatalog.count + visibleImportedModels.count
+        let totalCount = GGUFModel.catalog.count + appState.downloads.importedModels.count
+        if visibleCount == totalCount {
+            return "Showing all \(totalCount) \(totalCount == 1 ? "model" : "models")"
+        }
+        return "Showing \(visibleCount) of \(totalCount) \(totalCount == 1 ? "model" : "models")"
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "line.3.horizontal.decrease.circle")
+                .font(.system(size: 30, weight: .light))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+
+            Text("No matching models")
+                .font(.headline)
+                .foregroundStyle(.primary)
+
+            Text("Try another name, or show every model again.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            Button(action: clearFilters) {
+                Text("Clear Filters")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color(.systemBackground))
+                    .padding(.horizontal, 18)
+                    .frame(height: 44)
+                    .background(Color.primary, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
+            .accessibilityHint("Clears the search and shows every model again")
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity)
+        .background(
+            Color(.secondarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)
+        }
+    }
+
+    private func clearFilters() {
+        searchText = ""
+        filter = .all
     }
 
     private var libraryIntro: some View {
