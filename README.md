@@ -7,7 +7,8 @@ A native SwiftUI GGUF chat client. Models are fetched from Hugging Face into the
 - **Model library:** curated GGUF starter catalog, Files app import, RAM suitability badges, storage readout, resumable downloads with pause/resume/cancel, and safe deletion.
 - **Local inference:** context length, GPU layers, K/V cache type, Flash Attention, temperature, top-p, max new tokens, and system prompt presets, with live token rates, time to first token, K/V cache estimate, and memory usage.
 - **Conversations:** offline persistence, search across titles and messages, rename, pin, delete, and folders that can be created, renamed, and deleted, with conversations moved into or out of them from history.
-- **In-chat tools:** find in the open conversation with match count and previous/next navigation, edit and resend user messages, regenerate, copy, bookmark replies, share or export Markdown transcripts, import transcripts, and read replies aloud with a configurable system voice and speech rate.
+- **In-chat tools:** find in the open conversation with match count and previous/next navigation, jump to any user prompt in a long chat, edit and resend user messages, regenerate, continue a reply that hit the token limit or was stopped, branch a conversation from any reply, copy, bookmark replies, share or export Markdown transcripts, import transcripts, and read replies aloud with a configurable system voice and speech rate.
+- **Privacy and backup:** an optional Face ID / device-passcode app lock for launch and returning from the background, plus a single-file backup and restore of conversations, folders, pins, bookmarks, prompt presets, and settings.
 - **Privacy:** no account, no analytics, no cloud inference. Conversations and models stay in the app’s Application Support directory; everything except model downloads works with the network off.
 
 ## Data recovered after a failure

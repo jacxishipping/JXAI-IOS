@@ -244,10 +244,12 @@ actor LlamaInferenceEngine {
 
         var generatedBytes: [UInt8] = []
         var emittedText = ""
+        var reachedEndOfSequence = false
         for _ in 0..<generationTokenLimit {
             guard !Task.isCancelled else { throw CancellationError() }
             let token = llama_sampler_sample(sampler, contextHandle, -1)
             if llama_vocab_is_eog(vocabulary, token) {
+                reachedEndOfSequence = true
                 break
             }
 
@@ -284,6 +286,7 @@ actor LlamaInferenceEngine {
             metrics.memoryUsageBytes = currentMemoryUsageBytes()
             continuation.yield(.metrics(metrics))
         }
+        continuation.yield(.complete(reachedEndOfSequence ? .endOfSequence : .tokenLimit))
     }
 
     private func tokenize(

@@ -209,6 +209,25 @@ struct InferenceSettingsView: View {
                         Label("Save current prompt", systemImage: "plus")
                     }
                 }
+
+                Section {
+                    Toggle(
+                        appState.appLock.toggleTitle,
+                        isOn: Binding(
+                            get: { appState.appLock.isLockEnabled },
+                            set: { appState.appLock.setLockEnabled($0) }
+                        )
+                    )
+                    if let message = appState.appLock.errorMessage {
+                        Text(message)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("Privacy")
+                } footer: {
+                    Text("When on, JXAI asks for Face ID or your device passcode whenever the app opens or returns from the background. Inference and speech stop while it is locked.")
+                }
             }
             .navigationTitle("Inference settings")
             .navigationBarTitleDisplayMode(.inline)

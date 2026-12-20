@@ -6,6 +6,7 @@ import UIKit
 @MainActor
 final class AppState {
     let downloads = ModelDownloadManager()
+    let appLock = AppLockController()
     @ObservationIgnored private let speechPlayback = SpeechPlaybackController()
 
     private(set) var conversations: [ChatConversation]
@@ -13,6 +14,7 @@ final class AppState {
     private(set) var conversationFolderAssignments: [UUID: UUID] = [:]
     private(set) var pinnedConversationIDs: Set<UUID> = []
     private(set) var bookmarkedMessageIDs: Set<UUID> = []
+    private(set) var continuableMessageIDs: Set<UUID> = []
     private(set) var systemPromptPresets: [SystemPromptPreset] = []
     private(set) var activeConversationID: UUID
     private(set) var selectedModelID: String?
@@ -69,6 +71,11 @@ final class AppState {
         let savedBookmarkedMessageIDs = (UserDefaults.standard.stringArray(forKey: "bookmarkedMessageIDs") ?? [])
             .compactMap { UUID(uuidString: $0) }
         let restoredBookmarkedMessageIDs = Set(savedBookmarkedMessageIDs)
+            .intersection(restoredAssistantMessageIDs)
+
+        let savedContinuableMessageIDs = (UserDefaults.standard.stringArray(forKey: "continuableMessageIDs") ?? [])
+            .compactMap { UUID(uuidString: $0) }
+        let restoredContinuableMessageIDs = Set(savedContinuableMessageIDs)
             .intersection(restoredAssistantMessageIDs)
 
         let restoredActiveConversationID: UUID
@@ -129,6 +136,7 @@ final class AppState {
         conversationFolderAssignments = restoredFolderAssignments
         pinnedConversationIDs = restoredPinnedConversationIDs
         bookmarkedMessageIDs = restoredBookmarkedMessageIDs
+        continuableMessageIDs = restoredContinuableMessageIDs
         systemPromptPresets = restoredPresets
         selectedModelID = restoredModelID
 
@@ -397,6 +405,10 @@ final class AppState {
             bookmarkedMessageIDs.subtract(deletedAssistantMessageIDs)
             persistBookmarkedMessageIDs()
         }
+        if !continuableMessageIDs.isDisjoint(with: deletedAssistantMessageIDs) {
+            continuableMessageIDs.subtract(deletedAssistantMessageIDs)
+            persistContinuableMessageIDs()
+        }
         conversations.removeAll { $0.id == id }
         if conversationFolderAssignments.removeValue(forKey: id) != nil {
             persistConversationFolderAssignments()
@@ -528,6 +540,10 @@ final class AppState {
         }
         guard var conversation = currentConversation else { return }
 
+        if let previousAssistantID = conversation.messages.last(where: { $0.role == .assistant })?.id,
+           continuableMessageIDs.remove(previousAssistantID) != nil {
+            persistContinuableMessageIDs()
+        }
         conversation.modelID = model.id
         conversation.messages.append(ChatMessage(role: .user, content: content))
         conversation.messages.append(ChatMessage(role: .assistant, content: ""))
@@ -552,6 +568,7 @@ final class AppState {
         isGenerating = false
         if let conversationID {
             removeEmptyAssistantPlaceholder(in: conversationID)
+            markLastAssistantMessageContinuable(in: conversationID)
         }
         persistConversations()
     }
@@ -585,6 +602,10 @@ final class AppState {
             bookmarkedMessageIDs.subtract(discardedAssistantMessageIDs)
             persistBookmarkedMessageIDs()
         }
+        if !continuableMessageIDs.isDisjoint(with: discardedAssistantMessageIDs) {
+            continuableMessageIDs.subtract(discardedAssistantMessageIDs)
+            persistContinuableMessageIDs()
+        }
         conversation.messages[messageIndex].content = content
         conversation.messages = Array(conversation.messages.prefix(messageIndex + 1))
         conversation.messages.append(ChatMessage(role: .assistant, content: ""))
@@ -608,6 +629,9 @@ final class AppState {
         if bookmarkedMessageIDs.remove(lastMessage.id) != nil {
             persistBookmarkedMessageIDs()
         }
+        if continuableMessageIDs.remove(lastMessage.id) != nil {
+            persistContinuableMessageIDs()
+        }
         conversation.messages.removeLast()
         conversation.messages.append(ChatMessage(role: .assistant, content: ""))
         conversation.modelID = model.id
@@ -621,6 +645,152 @@ final class AppState {
         errorMessage = nil
     }
 
+    func reportError(_ message: String) {
+        errorMessage = message
+    }
+
+    func canContinueResponse(for messageID: UUID) -> Bool {
+        guard !isGenerating, !isLoadingModel, !needsModelReload, activeModel != nil else { return false }
+        guard currentConversation?.messages.last?.id == messageID else { return false }
+        return continuableMessageIDs.contains(messageID)
+    }
+
+    func continueLastResponse() {
+        guard !isGenerating, !isLoadingModel else { return }
+        guard !needsModelReload else {
+            errorMessage = "Apply the pending inference settings before continuing a response."
+            return
+        }
+        guard let model = activeModel else {
+            errorMessage = "Choose and load a downloaded model before continuing a response."
+            return
+        }
+        guard var conversation = currentConversation,
+              let lastMessage = conversation.messages.last,
+              lastMessage.role == .assistant,
+              !lastMessage.content.isEmpty,
+              continuableMessageIDs.contains(lastMessage.id) else {
+            return
+        }
+        conversation.modelID = model.id
+        conversation.updatedAt = Date()
+        update(conversation)
+        persistConversations()
+        beginContinuation(for: conversation, using: model)
+    }
+
+    func branchConversation(from conversationID: UUID, through messageID: UUID) async {
+        guard let source = conversations.first(where: { $0.id == conversationID }),
+              let messageIndex = source.messages.firstIndex(where: { $0.id == messageID }),
+              source.messages[messageIndex].role == .assistant,
+              !source.messages[messageIndex].content.isEmpty else {
+            return
+        }
+
+        let branchMessages = source.messages.prefix(through: messageIndex).map { message in
+            ChatMessage(role: message.role, content: message.content, createdAt: message.createdAt)
+        }
+        let branch = ChatConversation(
+            title: source.title,
+            modelID: source.modelID,
+            messages: Array(branchMessages)
+        )
+        conversations.insert(branch, at: 0)
+        if let folderID = conversationFolderAssignments[source.id],
+           conversationFolders.contains(where: { $0.id == folderID }) {
+            conversationFolderAssignments[branch.id] = folderID
+            persistConversationFolderAssignments()
+        }
+        persistConversations()
+        await openConversation(branch.id)
+    }
+
+    func makeBackupFile() -> ChatBackupFile {
+        let backup = ChatBackup(
+            conversations: conversations,
+            folders: conversationFolders,
+            folderAssignments: conversationFolderAssignments,
+            pinnedConversationIDs: pinnedConversationIDs,
+            bookmarkedMessageIDs: bookmarkedMessageIDs,
+            systemPromptPresets: systemPromptPresets,
+            inferenceSettings: inferenceSettings,
+            selectedModelID: selectedModelID
+        )
+        let now = Date()
+        let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: now)
+        let stamp = String(
+            format: "%04d-%02d-%02d %02d.%02d",
+            components.year ?? 0,
+            components.month ?? 0,
+            components.day ?? 0,
+            components.hour ?? 0,
+            components.minute ?? 0
+        )
+        return ChatBackupFile(backup: backup, fileName: "JXAI Backup \(stamp).json")
+    }
+
+    func decodeBackup(from data: Data) -> ChatBackup? {
+        guard let backup = ChatBackup.decode(from: data) else {
+            errorMessage = "The selected file isn't a valid JXAI backup."
+            return nil
+        }
+        return backup
+    }
+
+    func restoreBackup(_ backup: ChatBackup) {
+        stopGeneration()
+        speechPlayback.stop()
+        errorMessage = nil
+
+        var restoredConversations = backup.conversations.sorted { $0.updatedAt > $1.updatedAt }
+        let restoredActiveID: UUID
+        if restoredConversations.contains(where: { $0.id == activeConversationID }) {
+            restoredActiveID = activeConversationID
+        } else if let first = restoredConversations.first {
+            restoredActiveID = first.id
+        } else {
+            restoredActiveID = UUID()
+            restoredConversations = [ChatConversation(id: restoredActiveID, modelID: loadedModelID)]
+        }
+        conversations = restoredConversations
+        activeConversationID = restoredActiveID
+        UserDefaults.standard.set(restoredActiveID.uuidString, forKey: "activeConversationID")
+
+        conversationFolders = backup.folders
+        let validConversationIDs = Set(restoredConversations.map(\.id))
+        let validFolderIDs = Set(conversationFolders.map(\.id))
+        conversationFolderAssignments = backup.folderAssignments.filter { conversationID, folderID in
+            validConversationIDs.contains(conversationID) && validFolderIDs.contains(folderID)
+        }
+        pinnedConversationIDs = backup.pinnedConversationIDs.intersection(validConversationIDs)
+
+        let restoredAssistantMessageIDs = Set(
+            restoredConversations.flatMap(\.messages)
+                .filter { $0.role == .assistant && !$0.content.isEmpty }
+                .map(\.id)
+        )
+        bookmarkedMessageIDs = backup.bookmarkedMessageIDs.intersection(restoredAssistantMessageIDs)
+        continuableMessageIDs = []
+        systemPromptPresets = backup.systemPromptPresets
+        inferenceSettings = backup.inferenceSettings
+        if let backupModelID = backup.selectedModelID,
+           downloads.model(forID: backupModelID) != nil {
+            selectedModelID = backupModelID
+            UserDefaults.standard.set(backupModelID, forKey: "selectedModelID")
+        } else {
+            selectedModelID = nil
+            UserDefaults.standard.removeObject(forKey: "selectedModelID")
+        }
+
+        persistConversations()
+        persistConversationFolders()
+        persistConversationFolderAssignments()
+        persistPinnedConversationIDs()
+        persistBookmarkedMessageIDs()
+        persistContinuableMessageIDs()
+        persistSystemPromptPresets()
+    }
+
     func persistStateForBackground() {
         speechPlayback.stop()
         persistConversations()
@@ -628,6 +798,7 @@ final class AppState {
         persistConversationFolderAssignments()
         persistPinnedConversationIDs()
         persistBookmarkedMessageIDs()
+        persistContinuableMessageIDs()
         persistSystemPromptPresets()
     }
 
@@ -642,18 +813,38 @@ final class AppState {
     }
 
     private func beginGeneration(for conversation: ChatConversation, using model: GGUFModel) {
+        startGeneration(
+            for: conversation,
+            using: model,
+            promptMessages: Array(conversation.messages.dropLast())
+        )
+    }
+
+    private func beginContinuation(for conversation: ChatConversation, using model: GGUFModel) {
+        startGeneration(
+            for: conversation,
+            using: model,
+            promptMessages: conversation.messages
+        )
+    }
+
+    private func startGeneration(
+        for conversation: ChatConversation,
+        using model: GGUFModel,
+        promptMessages: [ChatMessage]
+    ) {
         speechPlayback.stop()
         let generationID = UUID()
         activeGenerationID = generationID
         activeGenerationConversationID = conversation.id
         isGenerating = true
         inferenceMetrics = inferenceMetrics?.resettingGenerationRates()
-        let promptMessages = Array(conversation.messages.dropLast())
         let conversationID = conversation.id
         let settings = inferenceSettings
 
         generationTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            var completion: InferenceCompletion?
             do {
                 let stream = await self.inference.generate(
                     messages: promptMessages,
@@ -667,6 +858,8 @@ final class AppState {
                         self.append(fragment, to: conversationID)
                     case .metrics(let metrics):
                         self.inferenceMetrics = metrics
+                    case .complete(let finishReason):
+                        completion = finishReason
                     }
                 }
             } catch is CancellationError {
@@ -676,7 +869,7 @@ final class AppState {
                     self.errorMessage = error.localizedDescription
                 }
             }
-            self.finishGeneration(generationID: generationID)
+            self.finishGeneration(generationID: generationID, completion: completion)
         }
     }
 
@@ -695,7 +888,7 @@ final class AppState {
         }
     }
 
-    private func finishGeneration(generationID: UUID) {
+    private func finishGeneration(generationID: UUID, completion: InferenceCompletion?) {
         guard activeGenerationID == generationID else { return }
         let conversationID = activeGenerationConversationID
         activeGenerationID = nil
@@ -704,8 +897,32 @@ final class AppState {
         isGenerating = false
         if let conversationID {
             removeEmptyAssistantPlaceholder(in: conversationID)
+            updateContinuability(in: conversationID, completion: completion)
         }
         persistConversations()
+    }
+
+    private func updateContinuability(in conversationID: UUID, completion: InferenceCompletion?) {
+        guard completion != .endOfSequence else {
+            guard let lastMessage = conversations.first(where: { $0.id == conversationID })?.messages.last,
+                  continuableMessageIDs.remove(lastMessage.id) != nil else {
+                return
+            }
+            persistContinuableMessageIDs()
+            return
+        }
+        markLastAssistantMessageContinuable(in: conversationID)
+    }
+
+    private func markLastAssistantMessageContinuable(in conversationID: UUID) {
+        guard let lastMessage = conversations.first(where: { $0.id == conversationID })?.messages.last,
+              lastMessage.role == .assistant,
+              !lastMessage.content.isEmpty else {
+            return
+        }
+        if continuableMessageIDs.insert(lastMessage.id).inserted {
+            persistContinuableMessageIDs()
+        }
     }
 
     private func removeEmptyAssistantPlaceholder(in conversationID: UUID) {
@@ -748,6 +965,13 @@ final class AppState {
         UserDefaults.standard.set(
             bookmarkedMessageIDs.map { $0.uuidString },
             forKey: "bookmarkedMessageIDs"
+        )
+    }
+
+    private func persistContinuableMessageIDs() {
+        UserDefaults.standard.set(
+            continuableMessageIDs.map { $0.uuidString },
+            forKey: "continuableMessageIDs"
         )
     }
 

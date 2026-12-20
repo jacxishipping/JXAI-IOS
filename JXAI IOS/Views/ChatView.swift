@@ -9,7 +9,7 @@ private struct ConversationBottomPositionKey: PreferenceKey {
     }
 }
 
-private struct FindScrollRequest: Equatable {
+private struct MessageScrollRequest: Equatable {
     let id = UUID()
     let messageID: UUID
 }
@@ -21,6 +21,7 @@ struct ChatView: View {
         case conversationHistory
         case conversationFolders
         case bookmarkedReplies
+        case messageOutline
 
         var id: String { rawValue }
     }
@@ -43,8 +44,13 @@ struct ChatView: View {
     @State private var isShowingFindBar = false
     @State private var findQuery = ""
     @State private var currentFindMatchIndex = 0
-    @State private var findScrollRequest: FindScrollRequest?
+    @State private var messageScrollRequest: MessageScrollRequest?
     @FocusState private var isFindFieldFocused: Bool
+    @State private var jumpHighlightedMessageID: UUID?
+    @State private var outlineSelectedMessageID: UUID?
+    @State private var pendingRestoreBackup: ChatBackup?
+    @State private var isShowingRestoreConfirmation = false
+    @State private var isImportingBackup = false
 
     private let bottomID = "conversation-bottom"
 
@@ -98,6 +104,13 @@ struct ChatView: View {
                 BookmarkedRepliesView(appState: appState) { messageID in
                     pendingBookmarkedMessageID = messageID
                 }
+            case .messageOutline:
+                MessageOutlineView(
+                    appState: appState,
+                    selectedMessageID: outlineSelectedMessageID
+                ) { messageID in
+                    jumpToMessage(messageID)
+                }
             }
         }
         .fileImporter(
@@ -148,6 +161,8 @@ struct ChatView: View {
             if isShowingFindBar {
                 dismissFind()
             }
+            jumpHighlightedMessageID = nil
+            outlineSelectedMessageID = nil
         }
         .onChange(of: findQuery) { _, query in
             currentFindMatchIndex = 0
@@ -263,6 +278,12 @@ struct ChatView: View {
                 .disabled(appState.currentConversation?.messages.isEmpty ?? true)
 
                 Button {
+                    presentedSheet = .messageOutline
+                } label: {
+                    Label("Jump to Message", systemImage: "list.number")
+                }
+
+                Button {
                     presentedSheet = .conversationFolders
                 } label: {
                     Label("Folders", systemImage: "folder")
@@ -278,6 +299,22 @@ struct ChatView: View {
                     isImportingMarkdown = true
                 } label: {
                     Label("Import Markdown", systemImage: "square.and.arrow.down")
+                }
+
+                Divider()
+
+                ShareLink(
+                    item: appState.makeBackupFile(),
+                    subject: Text("JXAI Backup"),
+                    preview: SharePreview("JXAI Backup")
+                ) {
+                    Label("Back Up All Chats", systemImage: "archivebox")
+                }
+
+                Button {
+                    isImportingBackup = true
+                } label: {
+                    Label("Restore Backup", systemImage: "arrow.down.doc")
                 }
 
                 if !appState.conversations.isEmpty {
@@ -397,6 +434,44 @@ struct ChatView: View {
                 renameDraft = ""
             }
         }
+        .fileImporter(
+            isPresented: $isImportingBackup,
+            allowedContentTypes: [.json],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                handleBackupFile(at: url)
+            case .failure(let error):
+                guard (error as? CocoaError)?.code != .userCancelled else { return }
+                appState.reportError("Could not open the backup file: \(error.localizedDescription)")
+            }
+        }
+        .confirmationDialog(
+            "Restore backup?",
+            isPresented: $isShowingRestoreConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Replace & Restore", role: .destructive) {
+                guard let backup = pendingRestoreBackup else { return }
+                pendingRestoreBackup = nil
+                appState.restoreBackup(backup)
+            }
+            Button("Cancel", role: .cancel) {
+                pendingRestoreBackup = nil
+            }
+        } message: {
+            if let backup = pendingRestoreBackup {
+                let count = backup.conversations.count
+                Text("This replaces the \(count) \(count == 1 ? "conversation" : "conversations"), folders, pins, bookmarks, prompt presets and settings saved on this device.")
+            }
+        }
+        .onChange(of: isShowingRestoreConfirmation) { _, isPresented in
+            if !isPresented {
+                pendingRestoreBackup = nil
+            }
+        }
     }
 
     private var modelStatus: some View {
@@ -449,7 +524,7 @@ struct ChatView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 22) {
                         if let conversation = appState.currentConversation {
-                            let highlightedMessageID = currentFindMatchMessageID
+                            let highlightedMessageID = jumpHighlightedMessageID ?? currentFindMatchMessageID
                             if conversation.messages.isEmpty {
                                 ReadyConversationState(modelName: appState.activeModel?.displayName ?? "")
                                     .frame(maxWidth: .infinity, minHeight: 300, alignment: .center)
@@ -466,7 +541,9 @@ struct ChatView: View {
                                         && !appState.isLoadingModel
                                         && appState.activeModel != nil
                                         && !appState.needsModelReload,
+                                    canContinue: appState.canContinueResponse(for: message.id),
                                     onRegenerate: appState.regenerateLastResponse,
+                                    onContinue: appState.continueLastResponse,
                                     onEditAndResend: { messageID, replacementText in
                                         appState.editAndResendUserMessage(messageID, with: replacementText)
                                     },
@@ -475,6 +552,15 @@ struct ChatView: View {
                                     },
                                     onToggleSpeech: { messageID in
                                         appState.toggleSpeech(for: messageID)
+                                    },
+                                    onBranch: { messageID in
+                                        let conversationID = appState.activeConversationID
+                                        Task {
+                                            await appState.branchConversation(
+                                                from: conversationID,
+                                                through: messageID
+                                            )
+                                        }
                                     }
                                 )
                                 .id(message.id)
@@ -523,7 +609,7 @@ struct ChatView: View {
                     }
                     pendingBookmarkedMessageID = nil
                 }
-                .onChange(of: findScrollRequest) { _, request in
+                .onChange(of: messageScrollRequest) { _, request in
                     guard let request else { return }
                     isFollowingLatestMessage = false
                     withAnimation(.easeOut(duration: 0.2)) {
@@ -685,7 +771,7 @@ struct ChatView: View {
         isFindFieldFocused = false
         findQuery = ""
         currentFindMatchIndex = 0
-        findScrollRequest = nil
+        messageScrollRequest = nil
     }
 
     private func goToNextMatch() {
@@ -702,7 +788,7 @@ struct ChatView: View {
         let current = min(max(0, currentFindMatchIndex), matches.count - 1)
         let next = (current + offset + matches.count) % matches.count
         currentFindMatchIndex = next
-        findScrollRequest = FindScrollRequest(messageID: matches[next].messageID)
+        messageScrollRequest = MessageScrollRequest(messageID: matches[next].messageID)
     }
 
     private func scrollToFirstMatch(for query: String) {
@@ -711,10 +797,38 @@ struct ChatView: View {
             query: query
         )
         guard let first = matches.first else {
-            findScrollRequest = nil
+            messageScrollRequest = nil
             return
         }
-        findScrollRequest = FindScrollRequest(messageID: first.messageID)
+        messageScrollRequest = MessageScrollRequest(messageID: first.messageID)
+    }
+
+    private func jumpToMessage(_ messageID: UUID) {
+        outlineSelectedMessageID = messageID
+        jumpHighlightedMessageID = messageID
+        messageScrollRequest = MessageScrollRequest(messageID: messageID)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.8))
+            guard jumpHighlightedMessageID == messageID else { return }
+            jumpHighlightedMessageID = nil
+        }
+    }
+
+    private func handleBackupFile(at url: URL) {
+        let hasSecurityScope = url.startAccessingSecurityScopedResource()
+        defer {
+            if hasSecurityScope {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        do {
+            let data = try Data(contentsOf: url)
+            guard let backup = appState.decodeBackup(from: data) else { return }
+            pendingRestoreBackup = backup
+            isShowingRestoreConfirmation = true
+        } catch {
+            appState.reportError("Could not read the backup file: \(error.localizedDescription)")
+        }
     }
 
     private func saveRename() {

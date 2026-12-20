@@ -9,10 +9,13 @@ struct MessageBubble: View {
     let isSpeaking: Bool
     let isFindHighlighted: Bool
     let canEditUserMessage: Bool
+    let canContinue: Bool
     let onRegenerate: () -> Void
+    let onContinue: () -> Void
     let onEditAndResend: (UUID, String) -> Void
     let onToggleBookmark: (UUID) -> Void
     let onToggleSpeech: (UUID) -> Void
+    let onBranch: (UUID) -> Void
 
     @State private var copyConfirmationID: UUID?
     @State private var copyFeedbackCount = 0
@@ -166,15 +169,30 @@ struct MessageBubble: View {
                             .accessibilityLabel(isBookmarked ? "Remove bookmark from response" : "Bookmark response")
                             .accessibilityHint("Adds or removes this reply from Bookmarked Replies")
 
-                            if isLastAssistant && !isGenerating {
-                                Button(action: onRegenerate) {
-                                    Label("Regenerate", systemImage: "arrow.clockwise")
-                                        .font(.caption.weight(.medium))
-                                        .foregroundStyle(.secondary)
+                            Menu {
+                                if isLastAssistant && !isGenerating {
+                                    Button(action: onRegenerate) {
+                                        Label("Regenerate", systemImage: "arrow.clockwise")
+                                    }
+                                    if canContinue {
+                                        Button(action: onContinue) {
+                                            Label("Continue", systemImage: "play")
+                                        }
+                                    }
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityHint("Generate another response to the last message")
+                                Button {
+                                    onBranch(message.id)
+                                } label: {
+                                    Label("Branch conversation", systemImage: "arrow.triangle.branch")
+                                }
+                            } label: {
+                                Image(systemName: "ellipsis")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 30, height: 30)
+                                    .contentShape(Rectangle())
                             }
+                            .accessibilityLabel("More actions for this response")
                         }
                     }
                 }

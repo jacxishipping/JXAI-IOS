@@ -139,7 +139,13 @@ struct InferenceRuntimeInfo: Equatable, Sendable {
     }
 }
 
+enum InferenceCompletion: Equatable, Sendable {
+    case endOfSequence
+    case tokenLimit
+}
+
 enum InferenceUpdate: Sendable {
     case text(String)
     case metrics(InferenceMetrics)
+    case complete(InferenceCompletion)
 }
