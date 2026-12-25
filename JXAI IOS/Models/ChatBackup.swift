@@ -39,3 +39,39 @@ struct ChatBackupFile: Transferable {
         }
     }
 }
+
+struct BackupExport: Identifiable, Sendable {
+    let id: URL
+    let url: URL
+    let sizeBytes: Int64
+
+    var fileName: String { url.lastPathComponent }
+}
+
+nonisolated enum BackupExportStorage {
+    private static let filePrefix = "JXAI Backup"
+
+    static func exports() -> [BackupExport] {
+        let directory = FileManager.default.temporaryDirectory
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        return files
+            .filter { $0.lastPathComponent.hasPrefix(filePrefix) && $0.pathExtension.lowercased() == "json" }
+            .compactMap { url in
+                guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+                    return nil
+                }
+                return BackupExport(id: url, url: url, sizeBytes: Int64(size))
+            }
+            .sorted { $0.fileName > $1.fileName }
+    }
+
+    static func clear() {
+        for export in exports() {
+            try? FileManager.default.removeItem(at: export.url)
+        }
+    }
+}

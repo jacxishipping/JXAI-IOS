@@ -55,4 +55,12 @@ struct ConversationStore {
         let data = try JSONEncoder().encode(conversations)
         try data.write(to: fileURL, options: .atomic)
     }
+
+    func storageSizeBytes() -> Int64 {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
+              let size = attributes[.size] as? NSNumber else {
+            return 0
+        }
+        return size.int64Value
+    }
 }

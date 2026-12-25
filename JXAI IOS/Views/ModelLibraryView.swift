@@ -28,6 +28,7 @@ struct ModelLibraryView: View {
     @State private var isDeleteConfirmationPresented = false
     @State private var searchText = ""
     @State private var filter = ModelLibraryFilter.all
+    @State private var isShowingStorage = false
 
     private var isLibraryBusy: Bool {
         appState.isLoadingModel
@@ -280,7 +281,7 @@ struct ModelLibraryView: View {
     }
 
     private var storageCard: some View {
-        HStack(spacing: 13) {
+        HStack(spacing: 10) {
             Image(systemName: "internaldrive")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.primary)
@@ -301,6 +302,22 @@ struct ModelLibraryView: View {
             }
             Spacer(minLength: 0)
             Button {
+                isShowingStorage = true
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Manage")
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 11)
+                .frame(height: 34)
+                .background(Color.primary.opacity(0.06), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Manage storage")
+            Button {
                 appState.downloads.refreshLibrary()
             } label: {
                 Image(systemName: "arrow.clockwise")
@@ -315,6 +332,9 @@ struct ModelLibraryView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .sheet(isPresented: $isShowingStorage) {
+            StorageView(appState: appState)
+        }
     }
 
     private var importButton: some View {

@@ -682,6 +682,28 @@ final class AppState {
         errorMessage = message
     }
 
+    var conversationsStorageSizeBytes: Int64 {
+        conversationStore.storageSizeBytes()
+    }
+
+    func clearAllConversations() {
+        stopGeneration()
+        speechPlayback.stop()
+        let clearedConversation = ChatConversation(modelID: loadedModelID)
+        conversations = [clearedConversation]
+        activeConversationID = clearedConversation.id
+        conversationFolderAssignments = [:]
+        pinnedConversationIDs = []
+        bookmarkedMessageIDs = []
+        continuableMessageIDs = []
+        UserDefaults.standard.set(clearedConversation.id.uuidString, forKey: "activeConversationID")
+        persistConversations()
+        persistConversationFolderAssignments()
+        persistPinnedConversationIDs()
+        persistBookmarkedMessageIDs()
+        persistContinuableMessageIDs()
+    }
+
     func canContinueResponse(for messageID: UUID) -> Bool {
         guard !isGenerating, !isLoadingModel, !needsModelReload, activeModel != nil else { return false }
         guard currentConversation?.messages.last?.id == messageID else { return false }
