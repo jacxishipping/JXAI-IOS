@@ -485,6 +485,44 @@ struct ChatView: View {
     }
 
     private var modelStatus: some View {
+        Menu {
+            modelSwitcherMenu
+        } label: {
+            modelStatusLabel
+        }
+        .disabled(appState.isLoadingModel)
+        .accessibilityHint("Choose a downloaded model to switch to")
+    }
+
+    @ViewBuilder
+    private var modelSwitcherMenu: some View {
+        let downloadedModels = appState.downloads.libraryModels.filter { appState.downloads.isDownloaded($0) }
+        if downloadedModels.isEmpty {
+            Text("No downloaded models")
+        } else {
+            Section("Models") {
+                ForEach(downloadedModels) { model in
+                    Button {
+                        Task { await appState.switchModel(model) }
+                    } label: {
+                        if appState.activeModel?.id == model.id {
+                            Label(model.displayName, systemImage: "checkmark")
+                        } else {
+                            Text(model.displayName)
+                        }
+                    }
+                }
+            }
+        }
+        Divider()
+        Button {
+            presentedSheet = .modelLibrary
+        } label: {
+            Label("Manage Models", systemImage: "square.stack.3d.up")
+        }
+    }
+
+    private var modelStatusLabel: some View {
         HStack(spacing: 8) {
             Circle()
                 .fill(appState.activeModel == nil ? Color.secondary.opacity(0.4) : Color.green)
@@ -522,8 +560,15 @@ struct ChatView: View {
                     .tracking(0.6)
                     .foregroundStyle(.tertiary)
             }
+
+            Image(systemName: "chevron.down")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
         }
+        .contentShape(Rectangle())
         .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity)
         .frame(height: 38)
         .background(Color(.systemBackground))
     }

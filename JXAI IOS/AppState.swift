@@ -361,6 +361,12 @@ final class AppState {
         await activateModel(model)
     }
 
+    func switchModel(_ model: GGUFModel) async {
+        guard downloads.isDownloaded(model), loadedModelID != model.id else { return }
+        stopGeneration()
+        await activateModel(model)
+    }
+
     func deleteModel(_ model: GGUFModel) async {
         guard !isLoadingModel else { return }
         stopGeneration()
