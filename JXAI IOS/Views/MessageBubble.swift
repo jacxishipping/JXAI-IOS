@@ -3,6 +3,7 @@ import UIKit
 
 struct MessageBubble: View {
     let message: ChatMessage
+    let conversationTitle: String
     let isLastAssistant: Bool
     let isGenerating: Bool
     let isBookmarked: Bool
@@ -184,6 +185,13 @@ struct MessageBubble: View {
                                     onBranch(message.id)
                                 } label: {
                                     Label("Branch conversation", systemImage: "arrow.triangle.branch")
+                                }
+                                ShareLink(
+                                    item: message.content,
+                                    subject: Text(conversationTitle),
+                                    preview: SharePreview(conversationTitle)
+                                ) {
+                                    Label("Share", systemImage: "square.and.arrow.up")
                                 }
                             } label: {
                                 Image(systemName: "ellipsis")

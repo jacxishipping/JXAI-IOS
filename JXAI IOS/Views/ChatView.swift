@@ -542,6 +542,7 @@ struct ChatView: View {
                             ForEach(conversation.messages) { message in
                                 MessageBubble(
                                     message: message,
+                                    conversationTitle: conversation.title,
                                     isLastAssistant: conversation.messages.last?.id == message.id,
                                     isGenerating: appState.isGenerating,
                                     isBookmarked: appState.isMessageBookmarked(message.id),
