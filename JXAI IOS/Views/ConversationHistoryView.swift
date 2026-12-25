@@ -7,6 +7,9 @@ struct ConversationHistoryView: View {
     let onShowFolders: () -> Void
 
     @State private var searchText = ""
+    @State private var isSelecting = false
+    @State private var selectedIDs: Set<UUID> = []
+    @State private var isShowingBulkDeleteConfirmation = false
 
     private var filteredConversations: [ChatConversation] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -16,6 +19,15 @@ struct ConversationHistoryView: View {
             conversation.title.localizedStandardContains(query)
                 || conversation.messages.contains { $0.content.localizedStandardContains(query) }
         }
+    }
+
+    private var allVisibleSelected: Bool {
+        !filteredConversations.isEmpty
+            && filteredConversations.allSatisfy { selectedIDs.contains($0.id) }
+    }
+
+    private var allSelectedPinned: Bool {
+        !selectedIDs.isEmpty && selectedIDs.allSatisfy { appState.isConversationPinned($0) }
     }
 
     var body: some View {
@@ -29,63 +41,14 @@ struct ConversationHistoryView: View {
                     )
                 } else {
                     List(filteredConversations) { conversation in
-                        HStack(spacing: 10) {
-                            Button {
-                                let conversationID = conversation.id
-                                dismiss()
-                                Task {
-                                    await appState.openConversation(conversationID)
-                                }
-                            } label: {
-                                conversationRow(conversation)
-                            }
-                            .buttonStyle(.plain)
-
-                            Menu {
-                                Section("Move to Folder") {
-                                    if appState.conversationFolders.isEmpty {
-                                        Button(action: onShowFolders) {
-                                            Label("Create a folder", systemImage: "plus")
-                                        }
-                                    } else {
-                                        ForEach(appState.conversationFolders) { folder in
-                                            Button {
-                                                appState.moveConversation(conversation.id, toFolder: folder.id)
-                                            } label: {
-                                                Label(
-                                                    folder.name,
-                                                    systemImage: appState.folderID(forConversation: conversation.id) == folder.id
-                                                        ? "checkmark"
-                                                        : "folder"
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Button {
-                                        appState.moveConversation(conversation.id, toFolder: nil)
-                                    } label: {
-                                        Label(
-                                            "Unfiled",
-                                            systemImage: appState.folderID(forConversation: conversation.id) == nil
-                                                ? "checkmark"
-                                                : "folder"
-                                        )
-                                    }
-                                }
-                                Button(action: onShowFolders) {
-                                    Label("Manage Folders", systemImage: "folder")
-                                }
-                            } label: {
-                                Image(systemName: "folder.badge.gearshape")
-                                    .font(.body)
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 36, height: 40)
-                                    .contentShape(Rectangle())
-                            }
-                            .accessibilityLabel("Move \(conversation.title) to a folder")
-                        }
+                        row(for: conversation)
                     }
                     .listStyle(.insetGrouped)
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isSelecting {
+                    selectionBar
                 }
             }
             .searchable(
@@ -96,12 +59,261 @@ struct ConversationHistoryView: View {
             .navigationTitle("Conversation History")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                if isSelecting {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Clear") {
+                            selectedIDs.removeAll()
+                        }
+                        .disabled(selectedIDs.isEmpty)
+                    }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button(allVisibleSelected ? "Deselect All" : "Select All") {
+                            toggleSelectAll()
+                        }
+                        .disabled(filteredConversations.isEmpty)
+                        Button("Done") {
+                            exitSelectionMode()
+                        }
+                    }
+                } else {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Select") {
+                            isSelecting = true
+                        }
+                        .disabled(appState.conversations.isEmpty)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
+            }
+            .confirmationDialog(
+                "Delete selected conversations?",
+                isPresented: $isShowingBulkDeleteConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button(
+                    "Delete \(selectedIDs.count) \(selectedIDs.count == 1 ? "Conversation" : "Conversations")",
+                    role: .destructive
+                ) {
+                    deleteSelectedConversations()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The selected conversations and their messages will be permanently deleted.")
             }
         }
         .presentationDragIndicator(.visible)
+        .onDisappear {
+            exitSelectionMode()
+        }
+    }
+
+    @ViewBuilder
+    private func row(for conversation: ChatConversation) -> some View {
+        if isSelecting {
+            let isSelected = selectedIDs.contains(conversation.id)
+            Button {
+                toggleSelection(conversation.id)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.body)
+                        .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                        .accessibilityHidden(true)
+                    conversationRow(conversation)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+        } else {
+            HStack(spacing: 10) {
+                Button {
+                    let conversationID = conversation.id
+                    dismiss()
+                    Task {
+                        await appState.openConversation(conversationID)
+                    }
+                } label: {
+                    conversationRow(conversation)
+                }
+                .buttonStyle(.plain)
+
+                Menu {
+                    Section("Move to Folder") {
+                        if appState.conversationFolders.isEmpty {
+                            Button(action: onShowFolders) {
+                                Label("Create a folder", systemImage: "plus")
+                            }
+                        } else {
+                            ForEach(appState.conversationFolders) { folder in
+                                Button {
+                                    appState.moveConversation(conversation.id, toFolder: folder.id)
+                                } label: {
+                                    Label(
+                                        folder.name,
+                                        systemImage: appState.folderID(forConversation: conversation.id) == folder.id
+                                            ? "checkmark"
+                                            : "folder"
+                                    )
+                                }
+                            }
+                        }
+                        Button {
+                            appState.moveConversation(conversation.id, toFolder: nil)
+                        } label: {
+                            Label(
+                                "Unfiled",
+                                systemImage: appState.folderID(forConversation: conversation.id) == nil
+                                    ? "checkmark"
+                                    : "folder"
+                            )
+                        }
+                    }
+                    Button(action: onShowFolders) {
+                        Label("Manage Folders", systemImage: "folder")
+                    }
+                } label: {
+                    Image(systemName: "folder.badge.gearshape")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 36, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Move \(conversation.title) to a folder")
+            }
+        }
+    }
+
+    private var selectionBar: some View {
+        VStack(spacing: 10) {
+            HStack {
+                Text(selectedIDs.isEmpty ? "Select conversations" : "\(selectedIDs.count) selected")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+
+            HStack(spacing: 8) {
+                Menu {
+                    Section("Move to Folder") {
+                        if appState.conversationFolders.isEmpty {
+                            Button(action: onShowFolders) {
+                                Label("Create a folder", systemImage: "plus")
+                            }
+                        } else {
+                            ForEach(appState.conversationFolders) { folder in
+                                Button {
+                                    moveSelectedConversations(to: folder.id)
+                                } label: {
+                                    Label(folder.name, systemImage: "folder")
+                                }
+                            }
+                        }
+                        Button {
+                            moveSelectedConversations(to: nil)
+                        } label: {
+                            Label("Unfiled", systemImage: "folder")
+                        }
+                    }
+                } label: {
+                    selectionActionLabel("Move to Folder", systemImage: "folder")
+                }
+                .disabled(selectedIDs.isEmpty)
+
+                Button {
+                    toggleSelectedPin()
+                } label: {
+                    selectionActionLabel(
+                        allSelectedPinned ? "Unpin" : "Pin",
+                        systemImage: allSelectedPinned ? "pin.slash" : "pin"
+                    )
+                }
+                .disabled(selectedIDs.isEmpty)
+
+                Button(role: .destructive) {
+                    isShowingBulkDeleteConfirmation = true
+                } label: {
+                    selectionActionLabel("Delete", systemImage: "trash", tint: .red)
+                }
+                .disabled(selectedIDs.isEmpty)
+            }
+            .buttonStyle(.plain)
+            .opacity(selectedIDs.isEmpty ? 0.45 : 1)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(.bar)
+        .overlay(alignment: .top) {
+            Divider()
+        }
+    }
+
+    private func selectionActionLabel(
+        _ title: String,
+        systemImage: String,
+        tint: Color = .primary
+    ) -> some View {
+        VStack(spacing: 5) {
+            Image(systemName: systemImage)
+                .font(.system(size: 15, weight: .semibold))
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .foregroundStyle(tint)
+        .frame(maxWidth: .infinity)
+        .frame(height: 52)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .contentShape(Rectangle())
+    }
+
+    private func toggleSelection(_ id: UUID) {
+        if selectedIDs.contains(id) {
+            selectedIDs.remove(id)
+        } else {
+            selectedIDs.insert(id)
+        }
+    }
+
+    private func toggleSelectAll() {
+        let visibleIDs = Set(filteredConversations.map(\.id))
+        if allVisibleSelected {
+            selectedIDs.subtract(visibleIDs)
+        } else {
+            selectedIDs.formUnion(visibleIDs)
+        }
+    }
+
+    private func moveSelectedConversations(to folderID: UUID?) {
+        for id in selectedIDs {
+            appState.moveConversation(id, toFolder: folderID)
+        }
+    }
+
+    private func toggleSelectedPin() {
+        let shouldPin = !allSelectedPinned
+        for id in selectedIDs {
+            appState.setConversationPinned(id, isPinned: shouldPin)
+        }
+    }
+
+    private func deleteSelectedConversations() {
+        let ids = selectedIDs
+        exitSelectionMode()
+        Task {
+            for id in ids {
+                await appState.deleteConversation(id)
+            }
+        }
+    }
+
+    private func exitSelectionMode() {
+        isSelecting = false
+        selectedIDs.removeAll()
     }
 
     private func conversationRow(_ conversation: ChatConversation) -> some View {
