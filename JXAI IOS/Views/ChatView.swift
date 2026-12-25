@@ -32,7 +32,6 @@ struct ChatView: View {
     @State private var pendingBookmarkedMessageID: UUID?
     @State private var isShowingError = false
     @State private var isImportingMarkdown = false
-    @State private var draft = ""
     @State private var isFollowingLatestMessage = true
     @State private var pendingDeletionConversationID: UUID?
     @State private var pendingDeletionTitle = ""
@@ -74,7 +73,7 @@ struct ChatView: View {
         .background(Color(.systemGroupedBackground))
         .safeAreaInset(edge: .bottom, spacing: 0) {
             MessageComposer(
-                draft: $draft,
+                draft: draftBinding,
                 placeholder: appState.needsModelReload
                     ? "Apply settings to continue"
                     : (appState.isLoadingModel
@@ -85,6 +84,7 @@ struct ChatView: View {
                 onSend: sendDraft,
                 onStop: appState.stopGeneration
             )
+            .id(appState.activeConversationID)
         }
         .sheet(item: $presentedSheet) { sheet in
             switch sheet {
@@ -903,10 +903,17 @@ struct ChatView: View {
         isRenameFieldFocused = false
     }
 
+    private var draftBinding: Binding<String> {
+        Binding(
+            get: { appState.draft(for: appState.activeConversationID) },
+            set: { appState.setDraft($0, for: appState.activeConversationID) }
+        )
+    }
+
     private func sendDraft() {
-        let message = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let message = draftBinding.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !message.isEmpty else { return }
-        draft = ""
+        appState.setDraft("", for: appState.activeConversationID)
         appState.sendMessage(message)
     }
 }

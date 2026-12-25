@@ -12,6 +12,7 @@ final class AppState {
     private(set) var conversations: [ChatConversation]
     private(set) var conversationFolders: [ConversationFolder] = []
     private(set) var conversationFolderAssignments: [UUID: UUID] = [:]
+    private(set) var conversationDrafts: [UUID: String] = [:]
     private(set) var pinnedConversationIDs: Set<UUID> = []
     private(set) var bookmarkedMessageIDs: Set<UUID> = []
     private(set) var continuableMessageIDs: Set<UUID> = []
@@ -111,6 +112,19 @@ final class AppState {
             }
         }
 
+        var restoredDrafts: [UUID: String] = [:]
+        if let data = UserDefaults.standard.data(forKey: "conversationDrafts"),
+           let savedDrafts = try? JSONDecoder().decode([String: String].self, from: data) {
+            for (conversationIDString, draftText) in savedDrafts {
+                guard !draftText.isEmpty,
+                      let conversationID = UUID(uuidString: conversationIDString),
+                      validConversationIDs.contains(conversationID) else {
+                    continue
+                }
+                restoredDrafts[conversationID] = draftText
+            }
+        }
+
         let restoredSettings: InferenceSettings
         if let data = UserDefaults.standard.data(forKey: "inferenceSettings"),
            let savedSettings = try? JSONDecoder().decode(InferenceSettings.self, from: data) {
@@ -134,6 +148,7 @@ final class AppState {
         inferenceSettings = restoredSettings
         conversationFolders = restoredFolders
         conversationFolderAssignments = restoredFolderAssignments
+        conversationDrafts = restoredDrafts
         pinnedConversationIDs = restoredPinnedConversationIDs
         bookmarkedMessageIDs = restoredBookmarkedMessageIDs
         continuableMessageIDs = restoredContinuableMessageIDs
@@ -455,6 +470,7 @@ final class AppState {
         if pinnedConversationIDs.remove(id) != nil {
             persistPinnedConversationIDs()
         }
+        clearDraft(for: id)
         var replacementConversationID: UUID?
         if wasActive {
             if let replacement = conversations.first {
@@ -579,6 +595,7 @@ final class AppState {
         }
         guard var conversation = currentConversation else { return }
 
+        clearDraft(for: conversation.id)
         if let previousAssistantID = conversation.messages.last(where: { $0.role == .assistant })?.id,
            continuableMessageIDs.remove(previousAssistantID) != nil {
             persistContinuableMessageIDs()
@@ -688,6 +705,26 @@ final class AppState {
         errorMessage = message
     }
 
+    func draft(for conversationID: UUID) -> String {
+        conversationDrafts[conversationID] ?? ""
+    }
+
+    func setDraft(_ text: String, for conversationID: UUID) {
+        guard conversations.contains(where: { $0.id == conversationID }) else { return }
+        if text.isEmpty {
+            guard conversationDrafts.removeValue(forKey: conversationID) != nil else { return }
+        } else {
+            guard conversationDrafts[conversationID] != text else { return }
+            conversationDrafts[conversationID] = text
+        }
+        persistConversationDrafts()
+    }
+
+    private func clearDraft(for conversationID: UUID) {
+        guard conversationDrafts.removeValue(forKey: conversationID) != nil else { return }
+        persistConversationDrafts()
+    }
+
     var conversationsStorageSizeBytes: Int64 {
         conversationStore.storageSizeBytes()
     }
@@ -699,12 +736,14 @@ final class AppState {
         conversations = [clearedConversation]
         activeConversationID = clearedConversation.id
         conversationFolderAssignments = [:]
+        conversationDrafts = [:]
         pinnedConversationIDs = []
         bookmarkedMessageIDs = []
         continuableMessageIDs = []
         UserDefaults.standard.set(clearedConversation.id.uuidString, forKey: "activeConversationID")
         persistConversations()
         persistConversationFolderAssignments()
+        persistConversationDrafts()
         persistPinnedConversationIDs()
         persistBookmarkedMessageIDs()
         persistContinuableMessageIDs()
@@ -832,6 +871,7 @@ final class AppState {
         )
         bookmarkedMessageIDs = backup.bookmarkedMessageIDs.intersection(restoredAssistantMessageIDs)
         continuableMessageIDs = []
+        conversationDrafts = conversationDrafts.filter { validConversationIDs.contains($0.key) }
         systemPromptPresets = backup.systemPromptPresets
         inferenceSettings = backup.inferenceSettings
         if let backupModelID = backup.selectedModelID,
@@ -846,6 +886,7 @@ final class AppState {
         persistConversations()
         persistConversationFolders()
         persistConversationFolderAssignments()
+        persistConversationDrafts()
         persistPinnedConversationIDs()
         persistBookmarkedMessageIDs()
         persistContinuableMessageIDs()
@@ -857,6 +898,7 @@ final class AppState {
         persistConversations()
         persistConversationFolders()
         persistConversationFolderAssignments()
+        persistConversationDrafts()
         persistPinnedConversationIDs()
         persistBookmarkedMessageIDs()
         persistContinuableMessageIDs()
@@ -1020,6 +1062,14 @@ final class AppState {
         }
         guard let data = try? JSONEncoder().encode(assignments) else { return }
         UserDefaults.standard.set(data, forKey: "conversationFolderAssignments")
+    }
+
+    private func persistConversationDrafts() {
+        let drafts = conversationDrafts.reduce(into: [String: String]()) { result, pair in
+            result[pair.key.uuidString] = pair.value
+        }
+        guard let data = try? JSONEncoder().encode(drafts) else { return }
+        UserDefaults.standard.set(data, forKey: "conversationDrafts")
     }
 
     private func persistBookmarkedMessageIDs() {
