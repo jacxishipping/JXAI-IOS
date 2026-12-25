@@ -9,6 +9,7 @@ struct MessageBubble: View {
     let isBookmarked: Bool
     let isSpeaking: Bool
     let isFindHighlighted: Bool
+    let showsTimestamp: Bool
     let canEditUserMessage: Bool
     let canContinue: Bool
     let onRegenerate: () -> Void
@@ -71,6 +72,10 @@ struct MessageBubble: View {
                         }
                         .accessibilityLabel("You: \(message.content)")
 
+                    if showsTimestamp {
+                        timestampCaption
+                    }
+
                     if canEditUserMessage {
                         Button(action: beginEditingUserMessage) {
                             Label("Edit", systemImage: "pencil")
@@ -90,6 +95,17 @@ struct MessageBubble: View {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: message.content, options: options))
             ?? AttributedString(message.content)
+    }
+
+    private var timestampText: String {
+        MessageTimestampFormatter.string(for: message.createdAt)
+    }
+
+    private var timestampCaption: some View {
+        Text(timestampText)
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel("Sent at \(timestampText)")
     }
 
     var body: some View {
@@ -119,6 +135,10 @@ struct MessageBubble: View {
                             .foregroundStyle(.primary)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    if showsTimestamp, !(message.content.isEmpty && isGenerating) {
+                        timestampCaption
                     }
 
                     if !message.content.isEmpty {

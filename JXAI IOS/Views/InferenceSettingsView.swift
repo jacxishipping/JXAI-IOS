@@ -240,6 +240,14 @@ struct InferenceSettingsView: View {
                     }
                 }
 
+                Section {
+                    Toggle("Show message times", isOn: $appState.inferenceSettings.showMessageTimes)
+                } header: {
+                    Text("Display")
+                } footer: {
+                    Text("Shows each message’s saved time under its bubble. Older messages include their date.")
+                }
+
                 Section("System prompt") {
                     TextField("Instructions for every conversation", text: $appState.inferenceSettings.systemPrompt, axis: .vertical)
                         .lineLimit(3...8)

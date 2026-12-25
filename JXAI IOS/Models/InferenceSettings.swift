@@ -38,6 +38,7 @@ struct InferenceSettings: Codable, Equatable, Sendable {
     var speechRate = 0.5
     var speechVoiceIdentifier: String?
     var generationPresets: [GenerationPreset] = []
+    var showMessageTimes = false
 
     init() {}
 
@@ -53,6 +54,7 @@ struct InferenceSettings: Codable, Equatable, Sendable {
         case speechRate
         case speechVoiceIdentifier
         case generationPresets
+        case showMessageTimes
     }
 
     init(from decoder: Decoder) throws {
@@ -69,6 +71,7 @@ struct InferenceSettings: Codable, Equatable, Sendable {
         speechRate = try container.decodeIfPresent(Double.self, forKey: .speechRate) ?? defaults.speechRate
         speechVoiceIdentifier = try container.decodeIfPresent(String.self, forKey: .speechVoiceIdentifier)
         generationPresets = try container.decodeIfPresent([GenerationPreset].self, forKey: .generationPresets) ?? []
+        showMessageTimes = try container.decodeIfPresent(Bool.self, forKey: .showMessageTimes) ?? defaults.showMessageTimes
     }
 
     var modelConfiguration: InferenceModelConfiguration {
