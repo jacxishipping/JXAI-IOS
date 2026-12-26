@@ -111,6 +111,13 @@ final class AppLockController {
         isLocked = true
     }
 
+    func lockNow() {
+        guard isLockEnabled else { return }
+        backgroundedAt = nil
+        errorMessage = nil
+        isLocked = true
+    }
+
     nonisolated static func shouldLock(after interval: TimeInterval, gracePeriod: LockGracePeriod) -> Bool {
         interval >= TimeInterval(gracePeriod.rawValue)
     }

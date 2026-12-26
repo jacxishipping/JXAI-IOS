@@ -709,6 +709,14 @@ final class AppState {
         conversationDrafts[conversationID] ?? ""
     }
 
+    func lockNow() {
+        guard appLock.isLockEnabled else { return }
+        stopGeneration()
+        speechPlayback.stop()
+        persistStateForBackground()
+        appLock.lockNow()
+    }
+
     func setDraft(_ text: String, for conversationID: UUID) {
         guard conversations.contains(where: { $0.id == conversationID }) else { return }
         if text.isEmpty {

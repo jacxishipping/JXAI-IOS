@@ -327,6 +327,15 @@ struct ChatView: View {
                     Label("Restore Backup", systemImage: "arrow.down.doc")
                 }
 
+                if appState.appLock.isLockEnabled {
+                    Divider()
+                    Button {
+                        appState.lockNow()
+                    } label: {
+                        Label("Lock Now", systemImage: "lock")
+                    }
+                }
+
                 if !appState.conversations.isEmpty {
                     Divider()
                     ForEach(appState.historyConversations) { conversation in
