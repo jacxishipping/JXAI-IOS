@@ -7,6 +7,7 @@ struct BookmarkedRepliesView: View {
     let onSelectReply: (UUID) -> Void
 
     @State private var searchText = ""
+    @State private var isShowingClearConfirmation = false
 
     private var trimmedSearchText: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -55,9 +56,24 @@ struct BookmarkedRepliesView: View {
             .navigationTitle("Bookmarked Replies")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
+                if !appState.bookmarkedReplies.isEmpty {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Clear All", role: .destructive) {
+                            isShowingClearConfirmation = true
+                        }
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
+            }
+            .alert("Clear all bookmarks?", isPresented: $isShowingClearConfirmation) {
+                Button("Clear All", role: .destructive) {
+                    appState.clearAllBookmarks()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This removes every saved bookmark. Your messages and conversations stay as they are.")
             }
         }
         .presentationDragIndicator(.visible)

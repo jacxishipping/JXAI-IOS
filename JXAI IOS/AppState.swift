@@ -326,6 +326,12 @@ final class AppState {
         persistBookmarkedMessageIDs()
     }
 
+    func clearAllBookmarks() {
+        guard !bookmarkedMessageIDs.isEmpty else { return }
+        bookmarkedMessageIDs.removeAll()
+        persistBookmarkedMessageIDs()
+    }
+
     var activeModel: GGUFModel? {
         guard let loadedModelID else { return nil }
         return downloads.model(forID: loadedModelID)
