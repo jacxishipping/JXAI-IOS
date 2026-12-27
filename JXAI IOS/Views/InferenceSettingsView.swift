@@ -215,7 +215,8 @@ struct InferenceSettingsView: View {
                 Section("Speech") {
                     NavigationLink {
                         SpeechVoicePickerView(
-                            selectedVoiceIdentifier: $appState.inferenceSettings.speechVoiceIdentifier
+                            selectedVoiceIdentifier: $appState.inferenceSettings.speechVoiceIdentifier,
+                            speechRate: appState.inferenceSettings.speechRate
                         )
                     } label: {
                         LabeledContent("Voice", value: selectedVoiceName)
