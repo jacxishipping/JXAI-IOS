@@ -307,6 +307,38 @@ struct ChatView: View {
                     Label("Folders", systemImage: "folder")
                 }
 
+                if let conversation = appState.currentConversation {
+                    Menu {
+                        ForEach(appState.conversationFolders) { folder in
+                            Button {
+                                appState.moveConversation(conversation.id, toFolder: folder.id)
+                            } label: {
+                                Label(
+                                    folder.name,
+                                    systemImage: appState.folderID(forConversation: conversation.id) == folder.id
+                                        ? "checkmark"
+                                        : "folder"
+                                )
+                            }
+                        }
+                        if !appState.conversationFolders.isEmpty {
+                            Divider()
+                        }
+                        Button {
+                            appState.moveConversation(conversation.id, toFolder: nil)
+                        } label: {
+                            Label(
+                                "None",
+                                systemImage: appState.folderID(forConversation: conversation.id) == nil
+                                    ? "checkmark"
+                                    : "tray"
+                            )
+                        }
+                    } label: {
+                        Label("Move to Folder", systemImage: "folder.badge.plus")
+                    }
+                }
+
                 Button {
                     presentedSheet = .bookmarkedReplies
                 } label: {
