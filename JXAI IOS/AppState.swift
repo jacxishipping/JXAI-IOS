@@ -600,11 +600,14 @@ final class AppState {
         conversationFolderAssignments[conversationID]
     }
 
-    func createConversationFolder(named name: String) {
+    @discardableResult
+    func createConversationFolder(named name: String) -> UUID? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        conversationFolders.append(ConversationFolder(name: name))
+        guard !name.isEmpty else { return nil }
+        let folder = ConversationFolder(name: name)
+        conversationFolders.append(folder)
         persistConversationFolders()
+        return folder.id
     }
 
     func renameConversationFolder(_ id: UUID, to name: String) {

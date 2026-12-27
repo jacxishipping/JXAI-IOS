@@ -59,6 +59,10 @@ struct ChatView: View {
     @State private var infoTarget: ConversationInfoTarget?
     @State private var copiedTranscriptCount = 0
     @State private var isShowingTranscriptCopied = false
+    @State private var isShowingNewFolderPrompt = false
+    @State private var newFolderDraft = ""
+    @State private var pendingNewFolderConversationID: UUID?
+    @FocusState private var isNewFolderFieldFocused: Bool
 
     private let bottomID = "conversation-bottom"
 
@@ -377,6 +381,14 @@ struct ChatView: View {
                                     : "tray"
                             )
                         }
+                        Divider()
+                        Button {
+                            pendingNewFolderConversationID = conversation.id
+                            newFolderDraft = ""
+                            isShowingNewFolderPrompt = true
+                        } label: {
+                            Label("New Folder", systemImage: "folder.badge.plus")
+                        }
                     } label: {
                         Label("Move to Folder", systemImage: "folder.badge.plus")
                     }
@@ -603,6 +615,44 @@ struct ChatView: View {
         }
         .disabled(appState.isLoadingModel)
         .accessibilityHint("Choose a downloaded model to switch to")
+        .alert("New Folder", isPresented: $isShowingNewFolderPrompt) {
+            TextField("Folder name", text: $newFolderDraft)
+                .focused($isNewFolderFieldFocused)
+            Button("Create", action: createFolderAndMoveConversation)
+                .disabled(newFolderDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Cancel", role: .cancel) {
+                pendingNewFolderConversationID = nil
+                newFolderDraft = ""
+            }
+        } message: {
+            Text("Name a new folder for this conversation.")
+        }
+        .onChange(of: isShowingNewFolderPrompt) { _, isPresented in
+            if isPresented {
+                Task { @MainActor in
+                    await Task.yield()
+                    guard isShowingNewFolderPrompt else { return }
+                    isNewFolderFieldFocused = true
+                }
+            } else {
+                isNewFolderFieldFocused = false
+                pendingNewFolderConversationID = nil
+                newFolderDraft = ""
+            }
+        }
+    }
+
+    private func createFolderAndMoveConversation() {
+        let name = newFolderDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty,
+              let conversationID = pendingNewFolderConversationID,
+              let folderID = appState.createConversationFolder(named: name) else {
+            return
+        }
+        appState.moveConversation(conversationID, toFolder: folderID)
+        pendingNewFolderConversationID = nil
+        newFolderDraft = ""
+        isShowingNewFolderPrompt = false
     }
 
     @ViewBuilder
