@@ -5,18 +5,51 @@ struct ConversationFolderDetailView: View {
     let folderID: UUID
     let onSelectConversation: (UUID) -> Void
 
+    @State private var searchText = ""
+
+    private var folder: ConversationFolder? {
+        appState.conversationFolders.first(where: { $0.id == folderID })
+    }
+
+    private var allConversations: [ChatConversation] {
+        guard let folder = folder else { return [] }
+        return appState.conversations(inFolder: folder.id)
+    }
+
+    private var trimmedSearchText: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var filteredConversations: [ChatConversation] {
+        let query = trimmedSearchText
+        guard !query.isEmpty else { return allConversations }
+        return allConversations.filter { conversation in
+            conversation.title.localizedStandardContains(query)
+                || conversation.messages.contains { $0.content.localizedStandardContains(query) }
+        }
+    }
+
     var body: some View {
         Group {
-            if let folder = appState.conversationFolders.first(where: { $0.id == folderID }) {
-                let conversations = appState.conversations(inFolder: folder.id)
-                if conversations.isEmpty {
+            if let folder = folder {
+                if allConversations.isEmpty {
                     ContentUnavailableView(
                         "No conversations in this folder",
                         systemImage: "bubble.left",
                         description: Text("Move conversations here from history.")
                     )
+                } else if filteredConversations.isEmpty {
+                    ContentUnavailableView {
+                        Label("No matching conversations", systemImage: "magnifyingglass")
+                    } description: {
+                        Text("Try a different title or message.")
+                    } actions: {
+                        Button("Clear Search") {
+                            searchText = ""
+                        }
+                    }
                 } else {
-                    List(conversations) { conversation in
+                    List(filteredConversations) { conversation in
                         Button {
                             onSelectConversation(conversation.id)
                         } label: {
@@ -47,7 +80,12 @@ struct ConversationFolderDetailView: View {
                 )
             }
         }
-        .navigationTitle(appState.conversationFolders.first(where: { $0.id == folderID })?.name ?? "Folder")
+        .searchable(
+            text: $searchText,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: "Search this folder"
+        )
+        .navigationTitle(folder?.name ?? "Folder")
         .toolbarTitleDisplayMode(.inline)
     }
 
