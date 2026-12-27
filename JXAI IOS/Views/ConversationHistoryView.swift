@@ -424,6 +424,15 @@ struct ConversationHistoryView: View {
 
                 Spacer(minLength: 6)
 
+                if !appState.draft(for: conversation.id).isEmpty {
+                    Image(systemName: "pencil")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Color.primary.opacity(0.06), in: Capsule())
+                        .accessibilityLabel("Has saved draft")
+                }
                 if appState.isConversationPinned(conversation.id) {
                     Image(systemName: "pin.fill")
                         .font(.caption)
