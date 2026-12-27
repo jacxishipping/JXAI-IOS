@@ -188,6 +188,11 @@ struct PromptSnippetsView: View {
                 } label: {
                     Label("Edit", systemImage: "pencil")
                 }
+                Button {
+                    appState.duplicatePromptSnippet(snippet.id)
+                } label: {
+                    Label("Duplicate", systemImage: "plus.square.on.square")
+                }
                 Button(role: .destructive) {
                     snippetPendingDeletion = snippet
                 } label: {

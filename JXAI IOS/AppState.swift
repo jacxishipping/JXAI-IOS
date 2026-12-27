@@ -238,6 +238,14 @@ final class AppState {
         persistPromptSnippets()
     }
 
+    func duplicatePromptSnippet(_ id: UUID) {
+        guard let index = promptSnippets.firstIndex(where: { $0.id == id }) else { return }
+        let original = promptSnippets[index]
+        let copy = PromptSnippet(name: "\(original.name) (Copy)", prompt: original.prompt)
+        promptSnippets.insert(copy, at: index + 1)
+        persistPromptSnippets()
+    }
+
     func insertIntoActiveDraft(_ snippetText: String) {
         guard !snippetText.isEmpty else { return }
         setDraft(
