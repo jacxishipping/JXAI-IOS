@@ -92,6 +92,7 @@ struct InferenceMetrics: Equatable, Sendable {
     var memoryUsageBytes: UInt64?
     var promptTokenCount: Int
     var generatedTokenCount: Int
+    var trimmedMessageCount: Int
 
     init(
         generatedTokensPerSecond: Double? = nil,
@@ -100,7 +101,8 @@ struct InferenceMetrics: Equatable, Sendable {
         kvCacheEstimateBytes: UInt64 = 0,
         memoryUsageBytes: UInt64? = nil,
         promptTokenCount: Int = 0,
-        generatedTokenCount: Int = 0
+        generatedTokenCount: Int = 0,
+        trimmedMessageCount: Int = 0
     ) {
         self.generatedTokensPerSecond = generatedTokensPerSecond
         self.promptTokensPerSecond = promptTokensPerSecond
@@ -109,6 +111,7 @@ struct InferenceMetrics: Equatable, Sendable {
         self.memoryUsageBytes = memoryUsageBytes
         self.promptTokenCount = promptTokenCount
         self.generatedTokenCount = generatedTokenCount
+        self.trimmedMessageCount = trimmedMessageCount
     }
 
     func resettingGenerationRates() -> InferenceMetrics {

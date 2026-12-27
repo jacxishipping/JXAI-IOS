@@ -671,8 +671,11 @@ struct ChatView: View {
                             }
                         }
                         if let metrics = appState.inferenceMetrics {
-                            InferenceMetricsCard(metrics: metrics)
-                                .padding(.top, 8)
+                            InferenceMetricsCard(
+                                metrics: metrics,
+                                contextLength: appState.inferenceSettings.contextLength
+                            )
+                            .padding(.top, 8)
                         }
                         GeometryReader { marker in
                             Color.clear.preference(
@@ -1138,8 +1141,15 @@ private struct MessageComposer: View {
 
 private struct InferenceMetricsCard: View {
     let metrics: InferenceMetrics
+    let contextLength: Int
 
     private let columns = [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)]
+
+    private var trimmedCaption: String {
+        let count = metrics.trimmedMessageCount
+        let wording = count == 1 ? "older message was" : "older messages were"
+        return "\(count) \(wording) left out of this prompt to fit the context window."
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -1154,6 +1164,27 @@ private struct InferenceMetricsCard: View {
                 metric("TIME TO FIRST TOKEN", duration(metrics.timeToFirstToken))
                 metric("EST. K/V CACHE", memory(metrics.kvCacheEstimateBytes))
                 metric("APP MEMORY", metrics.memoryUsageBytes.map(memory) ?? "—")
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("CONTEXT")
+                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                    .tracking(0.3)
+                    .foregroundStyle(.tertiary)
+                Text("\(metrics.promptTokenCount.formatted()) / \(contextLength.formatted()) tokens")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if metrics.trimmedMessageCount > 0 {
+                Text(trimmedCaption)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(15)

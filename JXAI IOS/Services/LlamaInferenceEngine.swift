@@ -195,6 +195,7 @@ actor LlamaInferenceEngine {
         guard tokens.count < contextLimit else {
             throw InferenceError.promptTooLong(contextLimit)
         }
+        let trimmedMessageCount = messages.count - promptMessages.count
         let generationTokenLimit = min(max(1, settings.maxTokens), contextLimit - tokens.count)
 
         var samplerParameters = llama_sampler_chain_default_params()
@@ -255,7 +256,8 @@ actor LlamaInferenceEngine {
                 valueCache: activeValueCache
             ),
             memoryUsageBytes: currentMemoryUsageBytes(),
-            promptTokenCount: tokens.count
+            promptTokenCount: tokens.count,
+            trimmedMessageCount: trimmedMessageCount
         )
         continuation.yield(.metrics(metrics))
 
