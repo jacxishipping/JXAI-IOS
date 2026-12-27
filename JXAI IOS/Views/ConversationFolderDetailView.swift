@@ -103,6 +103,16 @@ struct ConversationFolderDetailView: View {
         .navigationTitle(folder?.name ?? "Folder")
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
+            if let folder {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        startConversation(in: folder)
+                    } label: {
+                        Label("New conversation", systemImage: "square.and.pencil")
+                    }
+                    .accessibilityLabel("New conversation in \(folder.name)")
+                }
+            }
             if folder != nil && !allConversations.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     ShareLink(
@@ -115,6 +125,12 @@ struct ConversationFolderDetailView: View {
                 }
             }
         }
+    }
+
+    private func startConversation(in folder: ConversationFolder) {
+        let conversationID = appState.createConversation()
+        appState.moveConversation(conversationID, toFolder: folder.id)
+        onSelectConversation(conversationID)
     }
 
     private func preview(for conversation: ChatConversation) -> String {

@@ -499,7 +499,8 @@ final class AppState {
         }
     }
 
-    func createConversation() {
+    @discardableResult
+    func createConversation() -> UUID {
         stopGeneration()
         speechPlayback.stop()
         let targetDefaultModel = defaultModel
@@ -511,6 +512,7 @@ final class AppState {
         if let targetDefaultModel, loadedModelID != targetDefaultModel.id {
             Task { await activateModel(targetDefaultModel) }
         }
+        return conversation.id
     }
 
     func importMarkdownTranscript(from url: URL) {
