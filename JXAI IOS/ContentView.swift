@@ -10,19 +10,27 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             mainContent
-                .accessibilityHidden(appState.appLock.isLocked || isShowingSplash)
+                .accessibilityHidden(
+                    appState.appLock.isLocked || isShowingSplash || scenePhase != .active
+                )
+
+            if scenePhase != .active {
+                PrivacyCoverView()
+                    .zIndex(1)
+                    .accessibilityHidden(appState.appLock.isLocked || isShowingSplash)
+            }
 
             if appState.appLock.isLocked {
                 AppLockView(appLock: appState.appLock)
                     .transition(.opacity)
-                    .zIndex(1)
+                    .zIndex(2)
                     .accessibilityHidden(isShowingSplash)
             }
 
             if isShowingSplash {
                 SplashView()
                     .transition(.opacity)
-                    .zIndex(2)
+                    .zIndex(3)
             }
         }
         .animation(.easeInOut(duration: 0.2), value: appState.appLock.isLocked)
