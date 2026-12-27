@@ -16,6 +16,30 @@ enum KVCacheType: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
+enum ChatTextSize: String, CaseIterable, Codable, Identifiable, Sendable {
+    case standard
+    case large
+    case extraLarge
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .standard: "Standard"
+        case .large: "Large"
+        case .extraLarge: "Extra Large"
+        }
+    }
+
+    var messagePointSize: Double {
+        switch self {
+        case .standard: 17
+        case .large: 20
+        case .extraLarge: 23
+        }
+    }
+}
+
 struct InferenceModelConfiguration: Codable, Equatable, Sendable {
     var contextLength: Int
     var gpuLayers: Int
@@ -39,6 +63,7 @@ struct InferenceSettings: Codable, Equatable, Sendable {
     var speechVoiceIdentifier: String?
     var generationPresets: [GenerationPreset] = []
     var showMessageTimes = false
+    var chatTextSize = ChatTextSize.standard
 
     init() {}
 
@@ -55,6 +80,7 @@ struct InferenceSettings: Codable, Equatable, Sendable {
         case speechVoiceIdentifier
         case generationPresets
         case showMessageTimes
+        case chatTextSize
     }
 
     init(from decoder: Decoder) throws {
@@ -72,6 +98,7 @@ struct InferenceSettings: Codable, Equatable, Sendable {
         speechVoiceIdentifier = try container.decodeIfPresent(String.self, forKey: .speechVoiceIdentifier)
         generationPresets = try container.decodeIfPresent([GenerationPreset].self, forKey: .generationPresets) ?? []
         showMessageTimes = try container.decodeIfPresent(Bool.self, forKey: .showMessageTimes) ?? defaults.showMessageTimes
+        chatTextSize = try container.decodeIfPresent(ChatTextSize.self, forKey: .chatTextSize) ?? defaults.chatTextSize
     }
 
     var modelConfiguration: InferenceModelConfiguration {

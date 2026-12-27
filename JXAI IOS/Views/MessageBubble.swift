@@ -10,6 +10,7 @@ struct MessageBubble: View {
     let isSpeaking: Bool
     let isFindHighlighted: Bool
     let showsTimestamp: Bool
+    let textSize: ChatTextSize
     let canEditUserMessage: Bool
     let canContinue: Bool
     let onRegenerate: () -> Void
@@ -58,7 +59,7 @@ struct MessageBubble: View {
                     .padding(.trailing, 4)
                 } else {
                     Text(message.content)
-                        .font(.body)
+                        .font(.system(size: CGFloat(textSize.messagePointSize)))
                         .foregroundStyle(.white)
                         .textSelection(.enabled)
                         .padding(.horizontal, 16)
@@ -131,7 +132,7 @@ struct MessageBubble: View {
                         .padding(.vertical, 4)
                     } else {
                         Text(markdownContent)
-                            .font(.body)
+                            .font(.system(size: CGFloat(textSize.messagePointSize)))
                             .foregroundStyle(.primary)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)

@@ -678,6 +678,7 @@ struct ChatView: View {
                                     isSpeaking: appState.speakingMessageID == message.id,
                                     isFindHighlighted: highlightedMessageID == message.id,
                                     showsTimestamp: appState.inferenceSettings.showMessageTimes,
+                                    textSize: appState.inferenceSettings.chatTextSize,
                                     canEditUserMessage: !appState.isGenerating
                                         && !appState.isLoadingModel
                                         && appState.activeModel != nil
