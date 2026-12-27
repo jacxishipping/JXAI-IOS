@@ -393,6 +393,7 @@ struct ModelLibraryView: View {
             isPausing: appState.downloads.isPausingDownload,
             isCanceling: appState.downloads.isCancelingDownload,
             isCheckingDownload: appState.downloads.checkingDownloadModelID == model.id,
+            isQueued: appState.downloads.isQueued(model),
             isBusy: isLibraryBusy,
             progress: appState.downloads.progress,
             progressText: appState.downloads.formattedDownloadBytes,
@@ -402,6 +403,7 @@ struct ModelLibraryView: View {
             suitability: model.ramSuitability(fileSizeBytes: appState.downloads.fileSizeBytes(for: model)),
             onDetails: { modelForDetails = model },
             onDownload: { appState.downloads.startDownload(model) },
+            onRemoveFromQueue: { appState.downloads.removeQueuedDownload(model) },
             onPause: { appState.downloads.pauseDownload() },
             onResume: { appState.downloads.resumeDownload(model) },
             onCancelDownload: { appState.downloads.cancelDownload() },
@@ -431,6 +433,7 @@ private struct ModelLibraryRow: View {
     let isPausing: Bool
     let isCanceling: Bool
     let isCheckingDownload: Bool
+    let isQueued: Bool
     let isBusy: Bool
     let progress: Double?
     let progressText: String
@@ -440,6 +443,7 @@ private struct ModelLibraryRow: View {
     let suitability: ModelRAMSuitability
     let onDetails: () -> Void
     let onDownload: () -> Void
+    let onRemoveFromQueue: () -> Void
     let onPause: () -> Void
     let onResume: () -> Void
     let onCancelDownload: () -> Void
@@ -602,6 +606,29 @@ private struct ModelLibraryRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(minHeight: 42)
+            } else if isQueued {
+                HStack(spacing: 10) {
+                    Label("Queued for download", systemImage: "clock")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button(action: onRemoveFromQueue) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10, weight: .bold))
+                            Text("Remove")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 12)
+                        .frame(height: 36)
+                        .background(Color.primary.opacity(0.06), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove \(model.displayName) from the download queue")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minHeight: 42)
             } else {
                 HStack(spacing: 10) {
                     if isDownloaded {
@@ -643,7 +670,7 @@ private struct ModelLibraryRow: View {
                             .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                         }
                         .buttonStyle(.plain)
-                        .disabled(isBusy || isLoading)
+                        .disabled(isLoading)
                     }
 
                     if isDownloaded {
@@ -674,14 +701,22 @@ private struct ModelLibraryRow: View {
         }
     }
 
-    @ViewBuilder
+    private var statusBadgeTitle: String {
+        if isDownloaded { return "ON DEVICE" }
+        if isQueued { return "QUEUED" }
+        return model.isCurated ? "CURATED" : "IMPORTED"
+    }
+
+    private var statusBadgeColor: Color {
+        if isDownloaded { return .primary }
+        return isQueued ? .orange : .secondary
+    }
+
     private var statusBadge: some View {
-        let title = model.isCurated ? (isDownloaded ? "ON DEVICE" : "CURATED") : "IMPORTED"
-        let color: Color = isDownloaded ? .primary : .secondary
-        Text(title)
+        Text(statusBadgeTitle)
             .font(.system(size: 9, weight: .bold, design: .monospaced))
             .tracking(0.45)
-            .foregroundStyle(color)
+            .foregroundStyle(statusBadgeColor)
             .padding(.horizontal, 9)
             .padding(.vertical, 6)
             .background(Color.primary.opacity(0.06), in: Capsule())

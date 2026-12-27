@@ -135,6 +135,7 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
     private(set) var checkingDownloadModelID: String?
     private(set) var pausedDownloadModelID: String?
     private(set) var resumableDownloadModelID: String?
+    private(set) var queuedModelIDs: [String] = []
     private(set) var progress: Double?
     private(set) var downloadedBytes: Int64 = 0
     private(set) var expectedDownloadBytes: Int64?
@@ -167,6 +168,8 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
         removeAbandonedStagingFiles()
         refreshLibrary()
         restorePersistedDownload()
+        restoreQueuedDownloads()
+        advanceQueueIfNeeded()
     }
 
     var libraryModels: [GGUFModel] {
@@ -206,6 +209,16 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
 
     func isDownloaded(_ model: GGUFModel) -> Bool {
         downloadedModelIDs.contains(model.id)
+    }
+
+    func isQueued(_ model: GGUFModel) -> Bool {
+        queuedModelIDs.contains(model.id)
+    }
+
+    func removeQueuedDownload(_ model: GGUFModel) {
+        guard let index = queuedModelIDs.firstIndex(of: model.id) else { return }
+        queuedModelIDs.remove(at: index)
+        persistQueuedDownloads()
     }
 
     func fileSizeBytes(for model: GGUFModel) -> Int64? {
@@ -266,15 +279,19 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
             return
         }
         guard model.isCurated,
-              downloadingModelID == nil,
-              checkingDownloadModelID == nil,
-              resumableDownloadModelID == nil,
-              !isImporting,
               !isDownloaded(model),
               let downloadURL = model.downloadURL else {
-            if resumableDownloadModelID != nil {
-                errorMessage = "Resume or cancel the current download before starting another model."
-            }
+            return
+        }
+        if downloadingModelID != nil
+            || checkingDownloadModelID != nil
+            || resumableDownloadModelID != nil
+            || isImporting {
+            queueDownload(model)
+            return
+        }
+        guard model.id != downloadingModelID,
+              model.id != checkingDownloadModelID else {
             return
         }
 
@@ -307,8 +324,66 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
             } catch {
                 self.errorMessage = error.localizedDescription
                 self.refreshLibrary()
+                self.advanceQueueIfNeeded()
             }
         }
+    }
+
+    private static let queuedDownloadsKey = "queuedModelIDs"
+
+    private func queueDownload(_ model: GGUFModel) {
+        guard model.isCurated, model.downloadURL != nil, !isDownloaded(model) else { return }
+        guard !queuedModelIDs.contains(model.id) else { return }
+        guard model.id != downloadingModelID,
+              model.id != checkingDownloadModelID,
+              model.id != pausedDownloadModelID,
+              model.id != resumableDownloadModelID else {
+            return
+        }
+        queuedModelIDs.append(model.id)
+        persistQueuedDownloads()
+    }
+
+    private func persistQueuedDownloads() {
+        UserDefaults.standard.set(queuedModelIDs, forKey: Self.queuedDownloadsKey)
+    }
+
+    private func restoreQueuedDownloads() {
+        let saved = UserDefaults.standard.stringArray(forKey: Self.queuedDownloadsKey) ?? []
+        let catalogIDs = Set(GGUFModel.catalog.map(\.id))
+        var seen = Set<String>()
+        queuedModelIDs = saved.filter { id in
+            catalogIDs.contains(id)
+                && !downloadedModelIDs.contains(id)
+                && seen.insert(id).inserted
+        }
+        persistQueuedDownloads()
+    }
+
+    private func advanceQueueIfNeeded() {
+        guard downloadingModelID == nil,
+              checkingDownloadModelID == nil,
+              resumableDownloadModelID == nil,
+              pausedDownloadModelID == nil,
+              !isImporting else {
+            return
+        }
+        let downloaded = downloadedModelIDs
+        let pruned = queuedModelIDs.filter { id in
+            guard !downloaded.contains(id) else { return false }
+            return GGUFModel.catalog.first(where: { $0.id == id })?.downloadURL != nil
+        }
+        if pruned != queuedModelIDs {
+            queuedModelIDs = pruned
+            persistQueuedDownloads()
+        }
+        guard let nextID = queuedModelIDs.first,
+              let model = GGUFModel.catalog.first(where: { $0.id == nextID }) else {
+            return
+        }
+        queuedModelIDs.removeFirst()
+        persistQueuedDownloads()
+        startDownload(model)
     }
 
     func pauseDownload() {
@@ -371,6 +446,7 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
             preparationTask = nil
             preparationID = nil
             checkingDownloadModelID = nil
+            advanceQueueIfNeeded()
             return
         }
         guard resumableDownloadModelID != nil else { return }
@@ -382,6 +458,7 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
             downloadTask.cancel()
         } else {
             discardDownloadState()
+            advanceQueueIfNeeded()
         }
     }
 
@@ -432,6 +509,7 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
             if !failures.isEmpty {
                 self.errorMessage = failures.joined(separator: "\n")
             }
+            self.advanceQueueIfNeeded()
         }
     }
 
@@ -488,6 +566,7 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
         } catch {
             checkingDownloadModelID = nil
             errorMessage = "Could not create the local Models folder: \(error.localizedDescription)"
+            advanceQueueIfNeeded()
             return
         }
 
@@ -727,6 +806,7 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
             clearDownloadState(taskIdentifier: taskIdentifier)
             errorMessage = nil
             refreshLibrary()
+            advanceQueueIfNeeded()
         } catch {
             failDownload("The verified model could not be saved: \(error.localizedDescription)", taskIdentifier: taskIdentifier)
         }
@@ -759,6 +839,7 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
         clearDownloadState(taskIdentifier: taskIdentifier)
         recoverInterruptedFileReplacement()
         refreshLibrary()
+        advanceQueueIfNeeded()
     }
 
     private func discardDownloadState() {
@@ -998,6 +1079,7 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
         if pendingControlAction == .cancel {
             clearDownloadState(taskIdentifier: taskIdentifier)
             refreshLibrary()
+            advanceQueueIfNeeded()
             return
         }
         if taskDescription.hasPrefix("failure:") {
