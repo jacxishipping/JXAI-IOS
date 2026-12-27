@@ -8,6 +8,7 @@ struct PromptSnippetsView: View {
     @State private var editorTarget: SnippetEditorTarget?
     @State private var snippetPendingDeletion: PromptSnippet?
     @State private var searchText = ""
+    @State private var isShowingClearConfirmation = false
 
     private struct SnippetEditorTarget: Identifiable {
         let id = UUID()
@@ -81,9 +82,25 @@ struct PromptSnippetsView: View {
             .navigationTitle("Prompt Snippets")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
+                if !appState.promptSnippets.isEmpty {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Clear All", role: .destructive) {
+                            isShowingClearConfirmation = true
+                        }
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
+            }
+            .alert("Clear all prompt snippets?", isPresented: $isShowingClearConfirmation) {
+                Button("Clear All", role: .destructive) {
+                    appState.clearAllPromptSnippets()
+                    searchText = ""
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This removes every saved prompt snippet. Your conversations and drafts stay as they are.")
             }
             .sheet(item: $editorTarget) { target in
                 PromptSnippetEditorView(appState: appState, snippet: target.snippet)

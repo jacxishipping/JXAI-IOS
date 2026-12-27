@@ -232,6 +232,12 @@ final class AppState {
         persistPromptSnippets()
     }
 
+    func clearAllPromptSnippets() {
+        guard !promptSnippets.isEmpty else { return }
+        promptSnippets.removeAll()
+        persistPromptSnippets()
+    }
+
     func insertIntoActiveDraft(_ snippetText: String) {
         guard !snippetText.isEmpty else { return }
         setDraft(
