@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 private struct ConversationBottomPositionKey: PreferenceKey {
@@ -56,6 +57,8 @@ struct ChatView: View {
     @State private var isShowingRestoreConfirmation = false
     @State private var isImportingBackup = false
     @State private var infoTarget: ConversationInfoTarget?
+    @State private var copiedTranscriptCount = 0
+    @State private var isShowingTranscriptCopied = false
 
     private let bottomID = "conversation-bottom"
 
@@ -77,6 +80,24 @@ struct ChatView: View {
             }
         }
         .background(Color(.systemGroupedBackground))
+        .sensoryFeedback(.success, trigger: copiedTranscriptCount)
+        .overlay(alignment: .bottom) {
+            if isShowingTranscriptCopied {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .accessibilityHidden(true)
+                    Text("Transcript copied")
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color(.systemBackground))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color.primary.opacity(0.88), in: Capsule())
+                .padding(.bottom, 12)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .accessibilityLabel("Transcript copied")
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             MessageComposer(
                 draft: draftBinding,
@@ -189,6 +210,22 @@ struct ChatView: View {
         return ([conversation.title] + messages).joined(separator: "\n\n")
     }
 
+    private func copyTranscript(_ transcript: String) {
+        UIPasteboard.general.string = transcript
+        copiedTranscriptCount += 1
+        let copyCount = copiedTranscriptCount
+        withAnimation(.easeInOut(duration: 0.2)) {
+            isShowingTranscriptCopied = true
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard copiedTranscriptCount == copyCount else { return }
+            withAnimation(.easeInOut(duration: 0.25)) {
+                isShowingTranscriptCopied = false
+            }
+        }
+    }
+
     private func markdownTranscript(for conversation: ChatConversation) -> String {
         let messages = conversation.messages.compactMap { message -> String? in
             guard !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -255,6 +292,11 @@ struct ChatView: View {
                             preview: SharePreview(conversation.title)
                         ) {
                             Label("Share transcript", systemImage: "square.and.arrow.up")
+                        }
+                        Button {
+                            copyTranscript(transcript)
+                        } label: {
+                            Label("Copy transcript", systemImage: "doc.on.clipboard")
                         }
                     }
                     ShareLink(
