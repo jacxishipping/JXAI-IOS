@@ -7,10 +7,24 @@ struct PromptSnippetsView: View {
 
     @State private var editorTarget: SnippetEditorTarget?
     @State private var snippetPendingDeletion: PromptSnippet?
+    @State private var searchText = ""
 
     private struct SnippetEditorTarget: Identifiable {
         let id = UUID()
         let snippet: PromptSnippet?
+    }
+
+    private var trimmedSearchText: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var filteredSnippets: [PromptSnippet] {
+        let query = trimmedSearchText
+        guard !query.isEmpty else { return appState.promptSnippets }
+        return appState.promptSnippets.filter { snippet in
+            snippet.name.localizedStandardContains(query)
+                || snippet.prompt.localizedStandardContains(query)
+        }
     }
 
     var body: some View {
@@ -34,9 +48,23 @@ struct PromptSnippetsView: View {
                         .frame(maxWidth: .infinity, minHeight: 220)
                         .listRowBackground(Color.clear)
                     }
+                } else if filteredSnippets.isEmpty {
+                    Section {
+                        ContentUnavailableView {
+                            Label("No matching snippets", systemImage: "magnifyingglass")
+                        } description: {
+                            Text("Try a different snippet name or phrase.")
+                        } actions: {
+                            Button("Clear Search") {
+                                searchText = ""
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 220)
+                        .listRowBackground(Color.clear)
+                    }
                 } else {
                     Section {
-                        ForEach(appState.promptSnippets) { snippet in
+                        ForEach(filteredSnippets) { snippet in
                             snippetRow(snippet)
                         }
                     } footer: {
@@ -45,6 +73,11 @@ struct PromptSnippetsView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .searchable(
+                text: $searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "Search snippets"
+            )
             .navigationTitle("Prompt Snippets")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
