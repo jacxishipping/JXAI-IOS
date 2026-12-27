@@ -46,7 +46,7 @@ struct ModelLibraryView: View {
     @State private var isDeleteConfirmationPresented = false
     @State private var searchText = ""
     @State private var filter = ModelLibraryFilter.all
-    @State private var sort = ModelLibrarySort.nameAscending
+    @State private var sort: ModelLibrarySort = ModelLibraryView.restoredSort()
     @State private var isShowingStorage = false
     @State private var renameTarget: GGUFModel?
     @State private var renameDraft = ""
@@ -249,11 +249,26 @@ struct ModelLibraryView: View {
         }
     }
 
+    private static let sortDefaultsKey = "modelLibrarySort"
+
+    private static func restoredSort() -> ModelLibrarySort {
+        guard let rawValue = UserDefaults.standard.string(forKey: sortDefaultsKey),
+              let saved = ModelLibrarySort(rawValue: rawValue) else {
+            return .nameAscending
+        }
+        return saved
+    }
+
+    private func selectSort(_ option: ModelLibrarySort) {
+        sort = option
+        UserDefaults.standard.set(option.rawValue, forKey: Self.sortDefaultsKey)
+    }
+
     private var sortMenu: some View {
         Menu {
             ForEach(ModelLibrarySort.allCases) { option in
                 Button {
-                    sort = option
+                    selectSort(option)
                 } label: {
                     if sort == option {
                         Label(option.title, systemImage: "checkmark")
