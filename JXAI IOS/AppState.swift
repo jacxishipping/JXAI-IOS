@@ -701,6 +701,7 @@ final class AppState {
         generationTask?.cancel()
         generationTask = nil
         isGenerating = false
+        IdleTimerCoordinator.shared.setActive(false, for: "generation")
         if let conversationID {
             removeEmptyAssistantPlaceholder(in: conversationID)
             markLastAssistantMessageContinuable(in: conversationID)
@@ -1029,6 +1030,7 @@ final class AppState {
         activeGenerationID = generationID
         activeGenerationConversationID = conversation.id
         isGenerating = true
+        IdleTimerCoordinator.shared.setActive(true, for: "generation")
         inferenceMetrics = inferenceMetrics?.resettingGenerationRates()
         let conversationID = conversation.id
         let settings = inferenceSettings
@@ -1086,6 +1088,7 @@ final class AppState {
         activeGenerationConversationID = nil
         generationTask = nil
         isGenerating = false
+        IdleTimerCoordinator.shared.setActive(false, for: "generation")
         if let conversationID {
             removeEmptyAssistantPlaceholder(in: conversationID)
             updateContinuability(in: conversationID, completion: completion)

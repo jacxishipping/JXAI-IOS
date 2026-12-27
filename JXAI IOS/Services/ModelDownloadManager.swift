@@ -155,7 +155,6 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
     @ObservationIgnored private var persistedDownload: PersistedDownloadState?
     @ObservationIgnored private var pendingControlAction: DownloadControlAction?
     @ObservationIgnored private var activeDownloadTaskIdentifier: Int?
-    @ObservationIgnored private var previousIdleTimerDisabled: Bool?
     @ObservationIgnored private var lastProgressSampleTime: TimeInterval?
     @ObservationIgnored private var lastProgressSampleBytes: Int64 = 0
     @ObservationIgnored private var lastPersistedProgressTime: TimeInterval = 0
@@ -920,14 +919,7 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
     }
 
     private func setIdleTimerDisabled(_ disabled: Bool) {
-        if disabled {
-            guard previousIdleTimerDisabled == nil else { return }
-            previousIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
-            UIApplication.shared.isIdleTimerDisabled = true
-        } else if let previousIdleTimerDisabled {
-            UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
-            self.previousIdleTimerDisabled = nil
-        }
+        IdleTimerCoordinator.shared.setActive(disabled, for: "downloads")
     }
 
     private func isInsufficientStorage(_ error: Error) -> Bool {

@@ -50,9 +50,13 @@ struct ContentView: View {
                     appState.stopGeneration()
                 }
                 appState.persistStateForBackground()
+                IdleTimerCoordinator.shared.setActive(false, for: "generation")
                 appState.appLock.handleEnteredBackground()
             case .active:
                 appState.appLock.handleBecameActive()
+                if appState.isGenerating {
+                    IdleTimerCoordinator.shared.setActive(true, for: "generation")
+                }
             default:
                 break
             }
