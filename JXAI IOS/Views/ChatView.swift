@@ -88,6 +88,7 @@ struct ChatView: View {
                 canSend: appState.activeModel != nil && !appState.isLoadingModel && !appState.needsModelReload,
                 isGenerating: appState.isGenerating,
                 onSend: sendDraft,
+                onOpenPromptSnippets: { presentedSheet = .promptSnippets },
                 onStop: appState.stopGeneration
             )
             .id(appState.activeConversationID)
@@ -1125,17 +1126,30 @@ private struct MessageComposer: View {
     let canSend: Bool
     let isGenerating: Bool
     let onSend: () -> Void
+    let onOpenPromptSnippets: () -> Void
     let onStop: () -> Void
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
+            if canSend && !isGenerating {
+                Button(action: onOpenPromptSnippets) {
+                    Image(systemName: "text.quote")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 30, height: 38)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Prompt snippets")
+            }
+
             TextField(placeholder, text: $draft, axis: .vertical)
                 .font(.body)
                 .lineLimit(1...5)
                 .submitLabel(.send)
                 .onSubmit(onSend)
                 .disabled(!canSend || isGenerating)
-                .padding(.leading, 14)
+                .padding(.leading, canSend && !isGenerating ? 0 : 14)
                 .padding(.vertical, 12)
                 .accessibilityLabel("Message your model")
 
