@@ -1,15 +1,32 @@
 import SwiftUI
 
 struct ConversationHistoryView: View {
+    enum Presentation {
+        case sheet
+        case sidebar
+    }
+
     @Environment(\.dismiss) private var dismiss
 
     let appState: AppState
-    let onShowFolders: () -> Void
+    let context: Presentation
+    let onShowFolders: (() -> Void)?
 
     @State private var searchText = ""
     @State private var isSelecting = false
     @State private var selectedIDs: Set<UUID> = []
     @State private var isShowingBulkDeleteConfirmation = false
+    @State private var isShowingFoldersSheet = false
+
+    init(
+        appState: AppState,
+        context: Presentation = .sheet,
+        onShowFolders: (() -> Void)? = nil
+    ) {
+        self.appState = appState
+        self.context = context
+        self.onShowFolders = onShowFolders
+    }
 
     private var filteredConversations: [ChatConversation] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -31,81 +48,103 @@ struct ConversationHistoryView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if filteredConversations.isEmpty {
-                    ContentUnavailableView(
-                        "No matching conversations",
-                        systemImage: "magnifyingglass",
-                        description: Text("Try a different title or message.")
-                    )
-                } else {
-                    List(filteredConversations) { conversation in
-                        row(for: conversation)
-                    }
-                    .listStyle(.insetGrouped)
-                }
+        if context == .sheet {
+            NavigationStack {
+                content
+                    .navigationTitle("Conversation History")
+                    .toolbarTitleDisplayMode(.inline)
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isSelecting {
-                    selectionBar
-                }
+            .presentationDragIndicator(.visible)
+            .onDisappear {
+                exitSelectionMode()
             }
-            .searchable(
-                text: $searchText,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Search titles and messages"
-            )
-            .navigationTitle("Conversation History")
-            .toolbarTitleDisplayMode(.inline)
-            .toolbar {
-                if isSelecting {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Clear") {
-                            selectedIDs.removeAll()
-                        }
-                        .disabled(selectedIDs.isEmpty)
-                    }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        Button(allVisibleSelected ? "Deselect All" : "Select All") {
-                            toggleSelectAll()
-                        }
-                        .disabled(filteredConversations.isEmpty)
-                        Button("Done") {
-                            exitSelectionMode()
-                        }
-                    }
-                } else {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Select") {
-                            isSelecting = true
-                        }
-                        .disabled(appState.conversations.isEmpty)
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
-                    }
+        } else {
+            content
+                .navigationTitle("Conversations")
+                .onDisappear {
+                    exitSelectionMode()
                 }
-            }
-            .confirmationDialog(
-                "Delete selected conversations?",
-                isPresented: $isShowingBulkDeleteConfirmation,
-                titleVisibility: .visible
-            ) {
-                Button(
-                    "Delete \(selectedIDs.count) \(selectedIDs.count == 1 ? "Conversation" : "Conversations")",
-                    role: .destructive
-                ) {
-                    deleteSelectedConversations()
+        }
+    }
+
+    private var content: some View {
+        Group {
+            if filteredConversations.isEmpty {
+                ContentUnavailableView(
+                    "No matching conversations",
+                    systemImage: "magnifyingglass",
+                    description: Text("Try a different title or message.")
+                )
+            } else {
+                List(filteredConversations) { conversation in
+                    row(for: conversation)
                 }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("The selected conversations and their messages will be permanently deleted.")
+                .listStyle(.insetGrouped)
             }
         }
-        .presentationDragIndicator(.visible)
-        .onDisappear {
-            exitSelectionMode()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if isSelecting {
+                selectionBar
+            }
+        }
+        .searchable(
+            text: $searchText,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: "Search titles and messages"
+        )
+        .toolbar {
+            toolbarContent
+        }
+        .confirmationDialog(
+            "Delete selected conversations?",
+            isPresented: $isShowingBulkDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(
+                "Delete \(selectedIDs.count) \(selectedIDs.count == 1 ? "Conversation" : "Conversations")",
+                role: .destructive
+            ) {
+                deleteSelectedConversations()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The selected conversations and their messages will be permanently deleted.")
+        }
+        .sheet(isPresented: $isShowingFoldersSheet) {
+            ConversationFoldersView(appState: appState)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        if isSelecting {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Clear") {
+                    selectedIDs.removeAll()
+                }
+                .disabled(selectedIDs.isEmpty)
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button(allVisibleSelected ? "Deselect All" : "Select All") {
+                    toggleSelectAll()
+                }
+                .disabled(filteredConversations.isEmpty)
+                Button("Done") {
+                    exitSelectionMode()
+                }
+            }
+        } else {
+            ToolbarItem(placement: context == .sheet ? .topBarLeading : .topBarTrailing) {
+                Button("Select") {
+                    isSelecting = true
+                }
+                .disabled(appState.conversations.isEmpty)
+            }
+            if context == .sheet {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
         }
     }
 
@@ -130,11 +169,7 @@ struct ConversationHistoryView: View {
         } else {
             HStack(spacing: 10) {
                 Button {
-                    let conversationID = conversation.id
-                    dismiss()
-                    Task {
-                        await appState.openConversation(conversationID)
-                    }
+                    openConversation(conversation.id)
                 } label: {
                     conversationRow(conversation)
                 }
@@ -143,7 +178,7 @@ struct ConversationHistoryView: View {
                 Menu {
                     Section("Move to Folder") {
                         if appState.conversationFolders.isEmpty {
-                            Button(action: onShowFolders) {
+                            Button(action: showFolders) {
                                 Label("Create a folder", systemImage: "plus")
                             }
                         } else {
@@ -171,7 +206,7 @@ struct ConversationHistoryView: View {
                             )
                         }
                     }
-                    Button(action: onShowFolders) {
+                    Button(action: showFolders) {
                         Label("Manage Folders", systemImage: "folder")
                     }
                 } label: {
@@ -199,7 +234,7 @@ struct ConversationHistoryView: View {
                 Menu {
                     Section("Move to Folder") {
                         if appState.conversationFolders.isEmpty {
-                            Button(action: onShowFolders) {
+                            Button(action: showFolders) {
                                 Label("Create a folder", systemImage: "plus")
                             }
                         } else {
@@ -269,6 +304,23 @@ struct ConversationHistoryView: View {
         .frame(height: 52)
         .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         .contentShape(Rectangle())
+    }
+
+    private func openConversation(_ id: UUID) {
+        if context == .sheet {
+            dismiss()
+        }
+        Task {
+            await appState.openConversation(id)
+        }
+    }
+
+    private func showFolders() {
+        if let onShowFolders {
+            onShowFolders()
+        } else {
+            isShowingFoldersSheet = true
+        }
     }
 
     private func toggleSelection(_ id: UUID) {

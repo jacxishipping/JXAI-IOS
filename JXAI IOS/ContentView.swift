@@ -3,12 +3,13 @@ import SwiftUI
 @MainActor
 struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var appState = AppState()
     @State private var isShowingSplash = true
 
     var body: some View {
         ZStack {
-            ChatView(appState: appState)
+            mainContent
                 .accessibilityHidden(appState.appLock.isLocked || isShowingSplash)
 
             if appState.appLock.isLocked {
@@ -47,6 +48,21 @@ struct ContentView: View {
             default:
                 break
             }
+        }
+    }
+
+    @ViewBuilder
+    private var mainContent: some View {
+        if horizontalSizeClass == .regular {
+            NavigationSplitView {
+                ConversationHistoryView(appState: appState, context: .sidebar)
+                    .navigationSplitViewColumnWidth(min: 280, ideal: 330, max: 420)
+            } detail: {
+                ChatView(appState: appState)
+                    .toolbar(.hidden, for: .navigationBar)
+            }
+        } else {
+            ChatView(appState: appState)
         }
     }
 }

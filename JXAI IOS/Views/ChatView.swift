@@ -95,7 +95,7 @@ struct ChatView: View {
                 InferenceSettingsView(appState: appState)
                     .presentationDragIndicator(.visible)
             case .conversationHistory:
-                ConversationHistoryView(appState: appState) {
+                ConversationHistoryView(appState: appState, context: .sheet) {
                     presentedSheet = .conversationFolders
                 }
             case .conversationFolders:
