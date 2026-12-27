@@ -151,6 +151,16 @@ struct ConversationHistoryView: View {
                 }
             }
         } else {
+            if context == .sidebar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        appState.createConversation()
+                    } label: {
+                        Label("New conversation", systemImage: "square.and.pencil")
+                    }
+                    .accessibilityLabel("New conversation")
+                }
+            }
             ToolbarItem(placement: context == .sheet ? .topBarLeading : .topBarTrailing) {
                 Button("Select") {
                     isSelecting = true
