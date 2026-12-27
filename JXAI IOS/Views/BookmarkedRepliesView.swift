@@ -22,6 +22,13 @@ struct BookmarkedRepliesView: View {
         }
     }
 
+    private var bookmarksMarkdown: String {
+        let entries = appState.bookmarkedReplies.map { reply in
+            "## \(reply.conversationTitle)\n\nAssistant:\n\(reply.content)"
+        }
+        return (["# Bookmarked Replies"] + entries).joined(separator: "\n\n") + "\n"
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -63,7 +70,16 @@ struct BookmarkedRepliesView: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if !appState.bookmarkedReplies.isEmpty {
+                        ShareLink(
+                            item: MarkdownTranscriptFile(contents: bookmarksMarkdown),
+                            subject: Text("Bookmarked Replies"),
+                            preview: SharePreview("Bookmarked Replies")
+                        ) {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                        }
+                    }
                     Button("Done") { dismiss() }
                 }
             }
