@@ -26,6 +26,7 @@ struct ConversationStatisticsTests {
         #expect(statistics.assistantMessageCount == 2)
         #expect(statistics.characterCount == expectedCharacters)
         #expect(statistics.wordCount == 9)
+        #expect(statistics.approximateTokenCount == (expectedCharacters + 3) / 4)
         #expect(conversation.createdAt == earlier)
         #expect(conversation.updatedAt == updated)
         #expect(conversation.messages.count == 3)
@@ -40,6 +41,7 @@ struct ConversationStatisticsTests {
         #expect(statistics.assistantMessageCount == 0)
         #expect(statistics.characterCount == 0)
         #expect(statistics.wordCount == 0)
+        #expect(statistics.approximateTokenCount == 0)
         #expect(conversation.createdAt == updated)
     }
 }

@@ -54,8 +54,9 @@ struct ConversationInfoView: View {
                             )
                             LabeledContent("Characters", value: statistics.characterCount.formatted())
                             LabeledContent("Words", value: statistics.wordCount.formatted())
+                            LabeledContent("Approximate tokens", value: statistics.approximateTokenCount.formatted())
                         } footer: {
-                            Text("Character and word counts are approximate.")
+                            Text("Character, word, and token counts are approximate. The token count is estimated from the character count and does not use the model’s exact tokenizer.")
                         }
 
                         Section {

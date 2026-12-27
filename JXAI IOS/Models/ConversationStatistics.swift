@@ -6,6 +6,10 @@ struct ConversationStatistics: Equatable, Sendable {
     let characterCount: Int
     let wordCount: Int
 
+    var approximateTokenCount: Int {
+        (characterCount + 3) / 4
+    }
+
     init(conversation: ChatConversation) {
         var userCount = 0
         var assistantCount = 0
