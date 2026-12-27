@@ -29,6 +29,21 @@ struct ConversationFolderDetailView: View {
         }
     }
 
+    private var folderMarkdown: String {
+        let folderName = folder?.name ?? "Folder"
+        let entries = allConversations.map { conversation -> String in
+            let messages = conversation.messages.compactMap { message -> String? in
+                guard !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    return nil
+                }
+                let speaker = message.role == .user ? "User" : "Assistant"
+                return "### \(speaker)\n\n\(message.content)"
+            }
+            return (["## \(conversation.title)"] + messages).joined(separator: "\n\n")
+        }
+        return (["# \(folderName)"] + entries).joined(separator: "\n\n") + "\n"
+    }
+
     var body: some View {
         Group {
             if let folder = folder {
@@ -87,6 +102,19 @@ struct ConversationFolderDetailView: View {
         )
         .navigationTitle(folder?.name ?? "Folder")
         .toolbarTitleDisplayMode(.inline)
+        .toolbar {
+            if folder != nil && !allConversations.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareLink(
+                        item: MarkdownTranscriptFile(contents: folderMarkdown),
+                        subject: Text(folder?.name ?? "Folder"),
+                        preview: SharePreview(folder?.name ?? "Folder")
+                    ) {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                    }
+                }
+            }
+        }
     }
 
     private func preview(for conversation: ChatConversation) -> String {
