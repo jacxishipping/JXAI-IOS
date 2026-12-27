@@ -514,10 +514,26 @@ struct ChatView: View {
                     Button {
                         Task { await appState.switchModel(model) }
                     } label: {
+                        let title = appState.isDefaultModel(model)
+                            ? "\(model.displayName) · Default"
+                            : model.displayName
                         if appState.activeModel?.id == model.id {
-                            Label(model.displayName, systemImage: "checkmark")
+                            Label(title, systemImage: "checkmark")
                         } else {
-                            Text(model.displayName)
+                            Text(title)
+                        }
+                    }
+                }
+            }
+            if let activeModel = appState.activeModel, appState.downloads.isDownloaded(activeModel) {
+                Section {
+                    Button {
+                        appState.setDefaultModel(appState.isDefaultModel(activeModel) ? nil : activeModel)
+                    } label: {
+                        if appState.isDefaultModel(activeModel) {
+                            Label("Remove as Default", systemImage: "star.slash")
+                        } else {
+                            Label("Use as Default for New Chats", systemImage: "star")
                         }
                     }
                 }

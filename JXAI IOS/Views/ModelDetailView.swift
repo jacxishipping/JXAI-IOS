@@ -144,6 +144,9 @@ struct ModelDetailView: View {
     }
 
     private var statusText: String {
+        if appState.isDefaultModel(model) {
+            return appState.activeModel?.id == model.id ? "Default · In use" : "Default for new chats"
+        }
         if appState.activeModel?.id == model.id { return "In use" }
         if isDownloaded { return "On this device" }
         return "Available to download"

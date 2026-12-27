@@ -394,6 +394,7 @@ struct ModelLibraryView: View {
             isCanceling: appState.downloads.isCancelingDownload,
             isCheckingDownload: appState.downloads.checkingDownloadModelID == model.id,
             isQueued: appState.downloads.isQueued(model),
+            isDefault: appState.isDefaultModel(model),
             isBusy: isLibraryBusy,
             progress: appState.downloads.progress,
             progressText: appState.downloads.formattedDownloadBytes,
@@ -404,6 +405,9 @@ struct ModelLibraryView: View {
             onDetails: { modelForDetails = model },
             onDownload: { appState.downloads.startDownload(model) },
             onRemoveFromQueue: { appState.downloads.removeQueuedDownload(model) },
+            onToggleDefault: {
+                appState.setDefaultModel(appState.isDefaultModel(model) ? nil : model)
+            },
             onPause: { appState.downloads.pauseDownload() },
             onResume: { appState.downloads.resumeDownload(model) },
             onCancelDownload: { appState.downloads.cancelDownload() },
@@ -434,6 +438,7 @@ private struct ModelLibraryRow: View {
     let isCanceling: Bool
     let isCheckingDownload: Bool
     let isQueued: Bool
+    let isDefault: Bool
     let isBusy: Bool
     let progress: Double?
     let progressText: String
@@ -444,6 +449,7 @@ private struct ModelLibraryRow: View {
     let onDetails: () -> Void
     let onDownload: () -> Void
     let onRemoveFromQueue: () -> Void
+    let onToggleDefault: () -> Void
     let onPause: () -> Void
     let onResume: () -> Void
     let onCancelDownload: () -> Void
@@ -674,6 +680,20 @@ private struct ModelLibraryRow: View {
                     }
 
                     if isDownloaded {
+                        Button(action: onToggleDefault) {
+                            Image(systemName: isDefault ? "star.fill" : "star")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(isDefault ? Color.accentColor : Color.secondary)
+                                .frame(width: 44, height: 44)
+                                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(
+                            isDefault
+                                ? "Remove \(model.displayName) as default for new chats"
+                                : "Set \(model.displayName) as default for new chats"
+                        )
+
                         Button(role: .destructive, action: onDelete) {
                             Image(systemName: "trash")
                                 .font(.system(size: 15, weight: .semibold))
@@ -702,13 +722,17 @@ private struct ModelLibraryRow: View {
     }
 
     private var statusBadgeTitle: String {
-        if isDownloaded { return "ON DEVICE" }
+        if isDownloaded {
+            return isDefault ? "DEFAULT" : "ON DEVICE"
+        }
         if isQueued { return "QUEUED" }
         return model.isCurated ? "CURATED" : "IMPORTED"
     }
 
     private var statusBadgeColor: Color {
-        if isDownloaded { return .primary }
+        if isDownloaded {
+            return isDefault ? Color.accentColor : .primary
+        }
         return isQueued ? .orange : .secondary
     }
 

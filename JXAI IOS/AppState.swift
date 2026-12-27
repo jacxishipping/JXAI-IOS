@@ -19,6 +19,7 @@ final class AppState {
     private(set) var systemPromptPresets: [SystemPromptPreset] = []
     private(set) var activeConversationID: UUID
     private(set) var selectedModelID: String?
+    private(set) var defaultModelID: String?
     private(set) var loadedModelID: String?
     private(set) var isLoadingModel = false
     private(set) var loadingModelID: String?
@@ -142,6 +143,7 @@ final class AppState {
         }
 
         let restoredModelID = UserDefaults.standard.string(forKey: "selectedModelID")
+        let restoredDefaultModelID = UserDefaults.standard.string(forKey: "defaultModelID")
 
         conversations = restoredConversations
         activeConversationID = restoredActiveConversationID
@@ -154,6 +156,7 @@ final class AppState {
         continuableMessageIDs = restoredContinuableMessageIDs
         systemPromptPresets = restoredPresets
         selectedModelID = restoredModelID
+        defaultModelID = restoredDefaultModelID
 
         if removedIncompleteResponse {
             persistConversations()
@@ -284,6 +287,30 @@ final class AppState {
         return downloads.model(forID: loadedModelID)
     }
 
+    var defaultModel: GGUFModel? {
+        guard let defaultModelID,
+              let model = downloads.model(forID: defaultModelID),
+              downloads.isDownloaded(model) else {
+            return nil
+        }
+        return model
+    }
+
+    func isDefaultModel(_ model: GGUFModel) -> Bool {
+        defaultModel?.id == model.id
+    }
+
+    func setDefaultModel(_ model: GGUFModel?) {
+        if let model {
+            guard downloads.isDownloaded(model) else { return }
+            defaultModelID = model.id
+            UserDefaults.standard.set(model.id, forKey: "defaultModelID")
+        } else {
+            defaultModelID = nil
+            UserDefaults.standard.removeObject(forKey: "defaultModelID")
+        }
+    }
+
     var needsModelReload: Bool {
         guard loadedModelID != nil, let loadedModelConfiguration else { return false }
         return inferenceSettings.modelConfiguration != loadedModelConfiguration
@@ -399,6 +426,10 @@ final class AppState {
                 selectedModelID = nil
                 UserDefaults.standard.removeObject(forKey: "selectedModelID")
             }
+            if defaultModelID == model.id {
+                defaultModelID = nil
+                UserDefaults.standard.removeObject(forKey: "defaultModelID")
+            }
         } catch {
             errorMessage = "Could not delete \(model.displayName): \(error.localizedDescription)"
         }
@@ -407,11 +438,15 @@ final class AppState {
     func createConversation() {
         stopGeneration()
         speechPlayback.stop()
-        let conversation = ChatConversation(modelID: loadedModelID)
+        let targetDefaultModel = defaultModel
+        let conversation = ChatConversation(modelID: targetDefaultModel?.id ?? loadedModelID)
         conversations.insert(conversation, at: 0)
         activeConversationID = conversation.id
         UserDefaults.standard.set(conversation.id.uuidString, forKey: "activeConversationID")
         persistConversations()
+        if let targetDefaultModel, loadedModelID != targetDefaultModel.id {
+            Task { await activateModel(targetDefaultModel) }
+        }
     }
 
     func importMarkdownTranscript(from url: URL) {
