@@ -409,6 +409,11 @@ struct ChatView: View {
                                 Label("Info", systemImage: "info.circle")
                             }
                             Button {
+                                Task { await appState.duplicateConversation(conversation.id) }
+                            } label: {
+                                Label("Duplicate conversation", systemImage: "doc.on.doc")
+                            }
+                            Button {
                                 pendingRenameConversationID = conversation.id
                                 renameDraft = conversation.title
                                 isShowingRenamePrompt = true

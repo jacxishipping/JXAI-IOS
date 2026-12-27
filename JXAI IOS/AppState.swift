@@ -893,6 +893,26 @@ final class AppState {
         await openConversation(branch.id)
     }
 
+    func duplicateConversation(_ conversationID: UUID) async {
+        guard let source = conversations.first(where: { $0.id == conversationID }) else { return }
+        let copiedMessages = source.messages.map { message in
+            ChatMessage(role: message.role, content: message.content, createdAt: message.createdAt)
+        }
+        let copy = ChatConversation(
+            title: "\(source.title) (Copy)",
+            modelID: source.modelID,
+            messages: copiedMessages
+        )
+        conversations.insert(copy, at: 0)
+        if let folderID = conversationFolderAssignments[source.id],
+           conversationFolders.contains(where: { $0.id == folderID }) {
+            conversationFolderAssignments[copy.id] = folderID
+            persistConversationFolderAssignments()
+        }
+        persistConversations()
+        await openConversation(copy.id)
+    }
+
     func makeBackupFile() -> ChatBackupFile {
         let backup = ChatBackup(
             conversations: conversations,

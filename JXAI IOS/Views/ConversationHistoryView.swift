@@ -232,6 +232,11 @@ struct ConversationHistoryView: View {
                     } label: {
                         Label("Info", systemImage: "info.circle")
                     }
+                    Button {
+                        duplicateConversation(conversation.id)
+                    } label: {
+                        Label("Duplicate", systemImage: "doc.on.doc")
+                    }
                 } label: {
                     Image(systemName: "folder.badge.gearshape")
                         .font(.body)
@@ -335,6 +340,15 @@ struct ConversationHistoryView: View {
         }
         Task {
             await appState.openConversation(id)
+        }
+    }
+
+    private func duplicateConversation(_ id: UUID) {
+        if context == .sheet {
+            dismiss()
+        }
+        Task {
+            await appState.duplicateConversation(id)
         }
     }
 
