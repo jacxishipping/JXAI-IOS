@@ -18,6 +18,10 @@ struct ChatConversation: Codable, Identifiable, Sendable {
     var modelID: String?
     var messages: [ChatMessage] = []
     var updatedAt: Date = Date()
+
+    var createdAt: Date {
+        messages.map(\.createdAt).min() ?? updatedAt
+    }
 }
 
 struct ConversationStore {

@@ -6,6 +6,18 @@ struct ConversationHistoryView: View {
         case sidebar
     }
 
+    private enum PresentedSheet: Identifiable {
+        case folders
+        case info(UUID)
+
+        var id: String {
+            switch self {
+            case .folders: "folders"
+            case .info(let id): "info-\(id.uuidString)"
+            }
+        }
+    }
+
     @Environment(\.dismiss) private var dismiss
 
     let appState: AppState
@@ -16,7 +28,7 @@ struct ConversationHistoryView: View {
     @State private var isSelecting = false
     @State private var selectedIDs: Set<UUID> = []
     @State private var isShowingBulkDeleteConfirmation = false
-    @State private var isShowingFoldersSheet = false
+    @State private var presentedSheet: PresentedSheet?
 
     init(
         appState: AppState,
@@ -110,8 +122,13 @@ struct ConversationHistoryView: View {
         } message: {
             Text("The selected conversations and their messages will be permanently deleted.")
         }
-        .sheet(isPresented: $isShowingFoldersSheet) {
-            ConversationFoldersView(appState: appState)
+        .sheet(item: $presentedSheet) { sheet in
+            switch sheet {
+            case .folders:
+                ConversationFoldersView(appState: appState)
+            case .info(let conversationID):
+                ConversationInfoView(appState: appState, conversationID: conversationID)
+            }
         }
     }
 
@@ -208,6 +225,12 @@ struct ConversationHistoryView: View {
                     }
                     Button(action: showFolders) {
                         Label("Manage Folders", systemImage: "folder")
+                    }
+                    Divider()
+                    Button {
+                        presentedSheet = .info(conversation.id)
+                    } label: {
+                        Label("Info", systemImage: "info.circle")
                     }
                 } label: {
                     Image(systemName: "folder.badge.gearshape")
@@ -319,7 +342,7 @@ struct ConversationHistoryView: View {
         if let onShowFolders {
             onShowFolders()
         } else {
-            isShowingFoldersSheet = true
+            presentedSheet = .folders
         }
     }
 

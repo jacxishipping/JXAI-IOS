@@ -14,6 +14,10 @@ private struct MessageScrollRequest: Equatable {
     let messageID: UUID
 }
 
+private struct ConversationInfoTarget: Identifiable {
+    let id: UUID
+}
+
 struct ChatView: View {
     private enum PresentedSheet: String, Identifiable {
         case modelLibrary
@@ -50,6 +54,7 @@ struct ChatView: View {
     @State private var pendingRestoreBackup: ChatBackup?
     @State private var isShowingRestoreConfirmation = false
     @State private var isImportingBackup = false
+    @State private var infoTarget: ConversationInfoTarget?
 
     private let bottomID = "conversation-bottom"
 
@@ -390,6 +395,11 @@ struct ChatView: View {
                                 Label("Open conversation", systemImage: "bubble.left")
                             }
                             Button {
+                                infoTarget = ConversationInfoTarget(id: conversation.id)
+                            } label: {
+                                Label("Info", systemImage: "info.circle")
+                            }
+                            Button {
                                 pendingRenameConversationID = conversation.id
                                 renameDraft = conversation.title
                                 isShowingRenamePrompt = true
@@ -490,6 +500,9 @@ struct ChatView: View {
             if !isPresented {
                 pendingRestoreBackup = nil
             }
+        }
+        .sheet(item: $infoTarget) { target in
+            ConversationInfoView(appState: appState, conversationID: target.id)
         }
     }
 
