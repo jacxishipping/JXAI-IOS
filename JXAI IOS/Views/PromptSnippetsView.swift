@@ -13,6 +13,20 @@ struct PromptSnippetsView: View {
     private struct SnippetEditorTarget: Identifiable {
         let id = UUID()
         let snippet: PromptSnippet?
+        var initialName = ""
+        var initialPrompt = ""
+    }
+
+    private var activeDraft: String {
+        appState.draft(for: appState.activeConversationID)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var suggestedDraftName: String {
+        let words = activeDraft.split(whereSeparator: { $0.isWhitespace }).prefix(5)
+        let joined = String(words.joined(separator: " ").prefix(40))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return joined.isEmpty ? "Saved Draft" : joined
     }
 
     private var trimmedSearchText: String {
@@ -36,6 +50,13 @@ struct PromptSnippetsView: View {
                         Label("New Snippet", systemImage: "plus")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.accentColor)
+                    }
+                    if !activeDraft.isEmpty {
+                        Button(action: beginSavingDraftAsSnippet) {
+                            Label("Save Draft as Snippet", systemImage: "text.badge.plus")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+                        }
                     }
                 }
 
@@ -103,7 +124,12 @@ struct PromptSnippetsView: View {
                 Text("This removes every saved prompt snippet. Your conversations and drafts stay as they are.")
             }
             .sheet(item: $editorTarget) { target in
-                PromptSnippetEditorView(appState: appState, snippet: target.snippet)
+                PromptSnippetEditorView(
+                    appState: appState,
+                    snippet: target.snippet,
+                    initialName: target.initialName,
+                    initialPrompt: target.initialPrompt
+                )
             }
             .confirmationDialog(
                 "Delete snippet?",
@@ -180,6 +206,15 @@ struct PromptSnippetsView: View {
     private func beginCreatingSnippet() {
         editorTarget = SnippetEditorTarget(snippet: nil)
     }
+
+    private func beginSavingDraftAsSnippet() {
+        guard !activeDraft.isEmpty else { return }
+        editorTarget = SnippetEditorTarget(
+            snippet: nil,
+            initialName: suggestedDraftName,
+            initialPrompt: activeDraft
+        )
+    }
 }
 
 private struct PromptSnippetEditorView: View {
@@ -192,11 +227,16 @@ private struct PromptSnippetEditorView: View {
     @State private var prompt: String
     @FocusState private var isNameFocused: Bool
 
-    init(appState: AppState, snippet: PromptSnippet?) {
+    init(
+        appState: AppState,
+        snippet: PromptSnippet?,
+        initialName: String = "",
+        initialPrompt: String = ""
+    ) {
         self.appState = appState
         self.snippet = snippet
-        _name = State(initialValue: snippet?.name ?? "")
-        _prompt = State(initialValue: snippet?.prompt ?? "")
+        _name = State(initialValue: snippet?.name ?? initialName)
+        _prompt = State(initialValue: snippet?.prompt ?? initialPrompt)
     }
 
     private var canSave: Bool {
