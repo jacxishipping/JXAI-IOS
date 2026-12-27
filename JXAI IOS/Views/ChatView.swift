@@ -1101,6 +1101,20 @@ private struct MessageComposer: View {
                 .padding(.vertical, 12)
                 .accessibilityLabel("Message your model")
 
+            if !draft.isEmpty && canSend && !isGenerating {
+                Button {
+                    draft = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 18))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 30, height: 38)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear draft")
+            }
+
             if isGenerating {
                 Button(action: onStop) {
                     Image(systemName: "stop.fill")
