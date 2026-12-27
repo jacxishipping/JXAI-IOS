@@ -751,7 +751,8 @@ struct ChatView: View {
                                 .id(message.id)
                             }
                         }
-                        if let metrics = appState.inferenceMetrics {
+                        if appState.inferenceSettings.showInferenceMetrics,
+                           let metrics = appState.inferenceMetrics {
                             InferenceMetricsCard(
                                 metrics: metrics,
                                 contextLength: appState.inferenceSettings.contextLength

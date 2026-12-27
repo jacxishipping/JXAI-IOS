@@ -243,6 +243,7 @@ struct InferenceSettingsView: View {
 
                 Section {
                     Toggle("Show message times", isOn: $appState.inferenceSettings.showMessageTimes)
+                    Toggle("Show inference metrics", isOn: $appState.inferenceSettings.showInferenceMetrics)
                     Picker("Chat text size", selection: $appState.inferenceSettings.chatTextSize) {
                         ForEach(ChatTextSize.allCases) { size in
                             Text(size.title).tag(size)
@@ -252,7 +253,7 @@ struct InferenceSettingsView: View {
                 } header: {
                     Text("Display")
                 } footer: {
-                    Text("Chat text size scales the text in message bubbles only. Message times show each message’s saved time under its bubble; older messages include their date.")
+                    Text("Chat text size scales the text in message bubbles only. Message times show each message’s saved time under its bubble; older messages include their date. Turning off inference metrics hides the stats card in chats.")
                 }
 
                 Section("System prompt") {

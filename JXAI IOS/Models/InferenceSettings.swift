@@ -64,6 +64,7 @@ struct InferenceSettings: Codable, Equatable, Sendable {
     var generationPresets: [GenerationPreset] = []
     var showMessageTimes = false
     var chatTextSize = ChatTextSize.standard
+    var showInferenceMetrics = true
 
     init() {}
 
@@ -81,6 +82,7 @@ struct InferenceSettings: Codable, Equatable, Sendable {
         case generationPresets
         case showMessageTimes
         case chatTextSize
+        case showInferenceMetrics
     }
 
     init(from decoder: Decoder) throws {
@@ -99,6 +101,7 @@ struct InferenceSettings: Codable, Equatable, Sendable {
         generationPresets = try container.decodeIfPresent([GenerationPreset].self, forKey: .generationPresets) ?? []
         showMessageTimes = try container.decodeIfPresent(Bool.self, forKey: .showMessageTimes) ?? defaults.showMessageTimes
         chatTextSize = try container.decodeIfPresent(ChatTextSize.self, forKey: .chatTextSize) ?? defaults.chatTextSize
+        showInferenceMetrics = try container.decodeIfPresent(Bool.self, forKey: .showInferenceMetrics) ?? defaults.showInferenceMetrics
     }
 
     var modelConfiguration: InferenceModelConfiguration {
