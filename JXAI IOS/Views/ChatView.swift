@@ -25,6 +25,7 @@ struct ChatView: View {
         case conversationHistory
         case conversationFolders
         case bookmarkedReplies
+        case promptSnippets
         case messageOutline
 
         var id: String { rawValue }
@@ -109,6 +110,8 @@ struct ChatView: View {
                 BookmarkedRepliesView(appState: appState) { messageID in
                     pendingBookmarkedMessageID = messageID
                 }
+            case .promptSnippets:
+                PromptSnippetsView(appState: appState)
             case .messageOutline:
                 MessageOutlineView(
                     appState: appState,
@@ -308,6 +311,12 @@ struct ChatView: View {
                     presentedSheet = .bookmarkedReplies
                 } label: {
                     Label("Bookmarked Replies", systemImage: "bookmark")
+                }
+
+                Button {
+                    presentedSheet = .promptSnippets
+                } label: {
+                    Label("Prompt Snippets", systemImage: "text.quote")
                 }
 
                 Button {

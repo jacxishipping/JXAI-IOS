@@ -17,6 +17,7 @@ final class AppState {
     private(set) var bookmarkedMessageIDs: Set<UUID> = []
     private(set) var continuableMessageIDs: Set<UUID> = []
     private(set) var systemPromptPresets: [SystemPromptPreset] = []
+    private(set) var promptSnippets: [PromptSnippet] = []
     private(set) var activeConversationID: UUID
     private(set) var selectedModelID: String?
     private(set) var defaultModelID: String?
@@ -142,6 +143,14 @@ final class AppState {
             restoredPresets = []
         }
 
+        let restoredSnippets: [PromptSnippet]
+        if let data = UserDefaults.standard.data(forKey: "promptSnippets"),
+           let savedSnippets = try? JSONDecoder().decode([PromptSnippet].self, from: data) {
+            restoredSnippets = savedSnippets
+        } else {
+            restoredSnippets = []
+        }
+
         let restoredModelID = UserDefaults.standard.string(forKey: "selectedModelID")
         let restoredDefaultModelID = UserDefaults.standard.string(forKey: "defaultModelID")
 
@@ -155,6 +164,7 @@ final class AppState {
         bookmarkedMessageIDs = restoredBookmarkedMessageIDs
         continuableMessageIDs = restoredContinuableMessageIDs
         systemPromptPresets = restoredPresets
+        promptSnippets = restoredSnippets
         selectedModelID = restoredModelID
         defaultModelID = restoredDefaultModelID
 
@@ -194,6 +204,40 @@ final class AppState {
     func selectSystemPromptPreset(_ id: UUID) {
         guard let preset = systemPromptPresets.first(where: { $0.id == id }) else { return }
         inferenceSettings.systemPrompt = preset.prompt
+    }
+
+    func addPromptSnippet(name: String, prompt: String) {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty, !trimmedPrompt.isEmpty else { return }
+        promptSnippets.append(PromptSnippet(name: trimmedName, prompt: trimmedPrompt))
+        persistPromptSnippets()
+    }
+
+    func updatePromptSnippet(_ id: UUID, name: String, prompt: String) {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedPrompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty, !trimmedPrompt.isEmpty,
+              let index = promptSnippets.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        promptSnippets[index].name = trimmedName
+        promptSnippets[index].prompt = trimmedPrompt
+        persistPromptSnippets()
+    }
+
+    func deletePromptSnippet(_ id: UUID) {
+        guard let index = promptSnippets.firstIndex(where: { $0.id == id }) else { return }
+        promptSnippets.remove(at: index)
+        persistPromptSnippets()
+    }
+
+    func insertIntoActiveDraft(_ snippetText: String) {
+        guard !snippetText.isEmpty else { return }
+        setDraft(
+            PromptDraftComposer.inserting(snippetText, into: draft(for: activeConversationID)),
+            for: activeConversationID
+        )
     }
 
     func saveGenerationPreset(named name: String) {
@@ -946,6 +990,7 @@ final class AppState {
         persistBookmarkedMessageIDs()
         persistContinuableMessageIDs()
         persistSystemPromptPresets()
+        persistPromptSnippets()
     }
 
     private func handleMemoryWarning() {
@@ -1092,6 +1137,11 @@ final class AppState {
     private func persistSystemPromptPresets() {
         guard let data = try? JSONEncoder().encode(systemPromptPresets) else { return }
         UserDefaults.standard.set(data, forKey: "systemPromptPresets")
+    }
+
+    private func persistPromptSnippets() {
+        guard let data = try? JSONEncoder().encode(promptSnippets) else { return }
+        UserDefaults.standard.set(data, forKey: "promptSnippets")
     }
 
     private func persistConversationFolders() {
