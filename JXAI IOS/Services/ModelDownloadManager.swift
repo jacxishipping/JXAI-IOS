@@ -160,11 +160,13 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
     @ObservationIgnored private var lastPersistedProgressTime: TimeInterval = 0
     @ObservationIgnored private var lastStorageRefreshTime: TimeInterval = 0
     @ObservationIgnored private var completedModelStorageBytes: Int64 = 0
+    @ObservationIgnored private var displayNameOverrides: [String: String] = [:]
 
     override init() {
         super.init()
         recoverInterruptedFileReplacement()
         removeAbandonedStagingFiles()
+        restoreDisplayNameOverrides()
         refreshLibrary()
         restorePersistedDownload()
         restoreQueuedDownloads()
@@ -250,7 +252,8 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
             }
             .compactMap { fileURL in
                 guard let size = ModelFileStorage.fileSizeBytes(at: fileURL) else { return nil }
-                let model = GGUFModel.imported(fileName: fileURL.lastPathComponent, fileSizeBytes: size)
+                let baseModel = GGUFModel.imported(fileName: fileURL.lastPathComponent, fileSizeBytes: size)
+                let model = displayNameOverrides[baseModel.id].map { baseModel.withDisplayName($0) } ?? baseModel
                 localIDs.insert(model.id)
                 return model
             }
@@ -262,6 +265,49 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
         }
         localModelStorageBytes = completedModelStorageBytes + max(0, downloadedBytes)
         refreshAvailableStorage()
+    }
+
+    private static let displayNameOverridesKey = "importedModelDisplayNames"
+
+    func displayNameOverride(for model: GGUFModel) -> String? {
+        guard !model.isCurated else { return nil }
+        return displayNameOverrides[model.id]
+    }
+
+    func renameImportedModel(_ model: GGUFModel, to newDisplayName: String) {
+        guard !model.isCurated else { return }
+        let trimmed = newDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let previous = displayNameOverrides[model.id]
+        let defaultName = GGUFModel.imported(fileName: model.fileName, fileSizeBytes: model.estimatedDownloadBytes).displayName
+        if trimmed.isEmpty || trimmed == defaultName {
+            guard previous != nil else { return }
+            displayNameOverrides.removeValue(forKey: model.id)
+        } else {
+            guard previous != trimmed else { return }
+            displayNameOverrides[model.id] = trimmed
+        }
+        persistDisplayNameOverrides()
+        refreshLibrary()
+    }
+
+    private func persistDisplayNameOverrides() {
+        if displayNameOverrides.isEmpty {
+            UserDefaults.standard.removeObject(forKey: Self.displayNameOverridesKey)
+            return
+        }
+        guard let data = try? JSONEncoder().encode(displayNameOverrides) else { return }
+        UserDefaults.standard.set(data, forKey: Self.displayNameOverridesKey)
+    }
+
+    private func restoreDisplayNameOverrides() {
+        guard let data = UserDefaults.standard.data(forKey: Self.displayNameOverridesKey),
+              let saved = try? JSONDecoder().decode([String: String].self, from: data) else {
+            displayNameOverrides = [:]
+            return
+        }
+        displayNameOverrides = saved.filter { key, value in
+            key.hasPrefix("imported:") && !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
     }
 
     func refreshAvailableStorage() {
@@ -468,6 +514,9 @@ final class ModelDownloadManager: NSObject, URLSessionDownloadDelegate {
         }
         do {
             try FileManager.default.removeItem(at: ModelFileStorage.localURL(for: model))
+            if displayNameOverrides.removeValue(forKey: model.id) != nil {
+                persistDisplayNameOverrides()
+            }
             refreshLibrary()
         } catch {
             refreshLibrary()

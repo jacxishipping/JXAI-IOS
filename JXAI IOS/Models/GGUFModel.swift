@@ -44,6 +44,20 @@ struct GGUFModel: Identifiable, Hashable, Sendable {
         )
     }
 
+    func withDisplayName(_ displayName: String) -> GGUFModel {
+        GGUFModel(
+            id: id,
+            displayName: displayName,
+            repositoryID: repositoryID,
+            fileName: fileName,
+            parameterCount: parameterCount,
+            quantization: quantization,
+            promptFormat: promptFormat,
+            summary: summary,
+            estimatedDownloadBytes: estimatedDownloadBytes
+        )
+    }
+
     static func imported(fileName: String, fileSizeBytes: Int64) -> GGUFModel {
         let baseName = URL(fileURLWithPath: fileName).deletingPathExtension().lastPathComponent
         let upperName = baseName.uppercased()

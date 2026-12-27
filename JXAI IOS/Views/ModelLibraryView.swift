@@ -29,6 +29,8 @@ struct ModelLibraryView: View {
     @State private var searchText = ""
     @State private var filter = ModelLibraryFilter.all
     @State private var isShowingStorage = false
+    @State private var renameTarget: GGUFModel?
+    @State private var renameDraft = ""
 
     private var isLibraryBusy: Bool {
         appState.isLoadingModel
@@ -335,6 +337,46 @@ struct ModelLibraryView: View {
         .sheet(isPresented: $isShowingStorage) {
             StorageView(appState: appState)
         }
+        .alert("Rename Model", isPresented: isRenameAlertPresented) {
+            TextField("Model name", text: $renameDraft)
+            Button("Save") {
+                saveRename()
+            }
+            .disabled(renameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if let target = renameTarget,
+               appState.downloads.displayNameOverride(for: target) != nil {
+                Button("Use File Name") {
+                    if let target = renameTarget {
+                        appState.downloads.renameImportedModel(target, to: "")
+                    }
+                    renameTarget = nil
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                renameTarget = nil
+            }
+        } message: {
+            if let target = renameTarget {
+                Text("Choose a display name for \(target.fileName). The file itself stays unchanged.")
+            }
+        }
+    }
+
+    private var isRenameAlertPresented: Binding<Bool> {
+        Binding(
+            get: { renameTarget != nil },
+            set: { isPresented in
+                if !isPresented { renameTarget = nil }
+            }
+        )
+    }
+
+    private func saveRename() {
+        guard let target = renameTarget else { return }
+        let trimmed = renameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        appState.downloads.renameImportedModel(target, to: trimmed)
+        renameTarget = nil
     }
 
     private var importButton: some View {
@@ -395,6 +437,7 @@ struct ModelLibraryView: View {
             isCheckingDownload: appState.downloads.checkingDownloadModelID == model.id,
             isQueued: appState.downloads.isQueued(model),
             isDefault: appState.isDefaultModel(model),
+            canRename: appState.downloads.isDownloaded(model) && !model.isCurated,
             isBusy: isLibraryBusy,
             progress: appState.downloads.progress,
             progressText: appState.downloads.formattedDownloadBytes,
@@ -403,6 +446,10 @@ struct ModelLibraryView: View {
             sizeText: appState.downloads.formattedFileSize(for: model),
             suitability: model.ramSuitability(fileSizeBytes: appState.downloads.fileSizeBytes(for: model)),
             onDetails: { modelForDetails = model },
+            onRename: {
+                renameDraft = appState.downloads.displayNameOverride(for: model) ?? model.displayName
+                renameTarget = model
+            },
             onDownload: { appState.downloads.startDownload(model) },
             onRemoveFromQueue: { appState.downloads.removeQueuedDownload(model) },
             onToggleDefault: {
@@ -439,6 +486,7 @@ private struct ModelLibraryRow: View {
     let isCheckingDownload: Bool
     let isQueued: Bool
     let isDefault: Bool
+    let canRename: Bool
     let isBusy: Bool
     let progress: Double?
     let progressText: String
@@ -447,6 +495,7 @@ private struct ModelLibraryRow: View {
     let sizeText: String
     let suitability: ModelRAMSuitability
     let onDetails: () -> Void
+    let onRename: () -> Void
     let onDownload: () -> Void
     let onRemoveFromQueue: () -> Void
     let onToggleDefault: () -> Void
@@ -491,6 +540,17 @@ private struct ModelLibraryRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
+                if canRename {
+                    Button(action: onRename) {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 36, height: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Rename \(model.displayName)")
+                }
                 Button(action: onDetails) {
                     Image(systemName: "info.circle")
                         .font(.system(size: 17, weight: .medium))
