@@ -6,6 +6,21 @@ struct BookmarkedRepliesView: View {
     let appState: AppState
     let onSelectReply: (UUID) -> Void
 
+    @State private var searchText = ""
+
+    private var trimmedSearchText: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var filteredReplies: [BookmarkedReply] {
+        let query = trimmedSearchText
+        guard !query.isEmpty else { return appState.bookmarkedReplies }
+        return appState.bookmarkedReplies.filter { reply in
+            reply.conversationTitle.localizedStandardContains(query)
+                || reply.content.localizedStandardContains(query)
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -15,13 +30,28 @@ struct BookmarkedRepliesView: View {
                         systemImage: "bookmark",
                         description: Text("Bookmark an assistant reply to find it here.")
                     )
+                } else if filteredReplies.isEmpty {
+                    ContentUnavailableView {
+                        Label("No matching bookmarks", systemImage: "magnifyingglass")
+                    } description: {
+                        Text("Try a different conversation title or phrase.")
+                    } actions: {
+                        Button("Clear Search") {
+                            searchText = ""
+                        }
+                    }
                 } else {
-                    List(appState.bookmarkedReplies) { reply in
+                    List(filteredReplies) { reply in
                         replyRow(reply)
                     }
                     .listStyle(.insetGrouped)
                 }
             }
+            .searchable(
+                text: $searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "Search bookmarks"
+            )
             .navigationTitle("Bookmarked Replies")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
