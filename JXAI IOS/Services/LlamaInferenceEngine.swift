@@ -163,18 +163,35 @@ actor LlamaInferenceEngine {
             llama_memory_clear(memory, true)
         }
 
-        let prompt = makePrompt(
-            messages: messages,
+        let contextLimit = Int(llama_n_ctx(contextHandle))
+        var promptMessages = messages
+        var prompt = makePrompt(
+            messages: promptMessages,
             format: promptFormat,
             systemPrompt: settings.systemPrompt,
             model: modelHandle
         )
-        let tokens = try tokenize(
+        var tokens = try tokenize(
             prompt.text,
             vocabulary: vocabulary,
             addSpecialTokens: prompt.addSpecialTokens
         )
-        let contextLimit = Int(llama_n_ctx(contextHandle))
+        // Drop the oldest messages from the prompt until it fits the context window.
+        // The saved conversation is never modified.
+        while tokens.count >= contextLimit, promptMessages.count > 1 {
+            promptMessages.removeFirst()
+            prompt = makePrompt(
+                messages: promptMessages,
+                format: promptFormat,
+                systemPrompt: settings.systemPrompt,
+                model: modelHandle
+            )
+            tokens = try tokenize(
+                prompt.text,
+                vocabulary: vocabulary,
+                addSpecialTokens: prompt.addSpecialTokens
+            )
+        }
         guard tokens.count < contextLimit else {
             throw InferenceError.promptTooLong(contextLimit)
         }
