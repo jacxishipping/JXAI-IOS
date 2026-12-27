@@ -17,6 +17,24 @@ private enum ModelLibraryFilter: String, CaseIterable, Identifiable {
     }
 }
 
+private enum ModelLibrarySort: String, CaseIterable, Identifiable {
+    case nameAscending
+    case nameDescending
+    case sizeAscending
+    case sizeDescending
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .nameAscending: "Name A–Z"
+        case .nameDescending: "Name Z–A"
+        case .sizeAscending: "Size smallest first"
+        case .sizeDescending: "Size largest first"
+        }
+    }
+}
+
 struct ModelLibraryView: View {
     let appState: AppState
 
@@ -28,6 +46,7 @@ struct ModelLibraryView: View {
     @State private var isDeleteConfirmationPresented = false
     @State private var searchText = ""
     @State private var filter = ModelLibraryFilter.all
+    @State private var sort = ModelLibrarySort.nameAscending
     @State private var isShowingStorage = false
     @State private var renameTarget: GGUFModel?
     @State private var renameDraft = ""
@@ -45,11 +64,34 @@ struct ModelLibraryView: View {
     }
 
     private var visibleCatalog: [GGUFModel] {
-        GGUFModel.catalog.filter(isVisible)
+        sorted(GGUFModel.catalog.filter(isVisible))
     }
 
     private var visibleImportedModels: [GGUFModel] {
-        appState.downloads.importedModels.filter(isVisible)
+        sorted(appState.downloads.importedModels.filter(isVisible))
+    }
+
+    private func sorted(_ models: [GGUFModel]) -> [GGUFModel] {
+        models.sorted { lhs, rhs in
+            let comparison = lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName)
+            switch sort {
+            case .nameAscending:
+                return comparison == .orderedSame ? lhs.id < rhs.id : comparison == .orderedAscending
+            case .nameDescending:
+                return comparison == .orderedSame ? lhs.id < rhs.id : comparison == .orderedDescending
+            case .sizeAscending, .sizeDescending:
+                let leftSize = modelSizeBytes(lhs)
+                let rightSize = modelSizeBytes(rhs)
+                guard leftSize != rightSize else {
+                    return comparison == .orderedAscending
+                }
+                return sort == .sizeAscending ? leftSize < rightSize : leftSize > rightSize
+            }
+        }
+    }
+
+    private func modelSizeBytes(_ model: GGUFModel) -> Int64 {
+        appState.downloads.fileSizeBytes(for: model) ?? model.estimatedDownloadBytes
     }
 
     private var hasActiveFilters: Bool {
@@ -192,12 +234,52 @@ struct ModelLibraryView: View {
             .pickerStyle(.segmented)
             .accessibilityLabel("Filter models")
 
-            if hasActiveFilters {
-                Text(filterSummary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                if hasActiveFilters {
+                    Text(filterSummary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                } else {
+                    Spacer(minLength: 0)
+                }
+
+                sortMenu
             }
         }
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            ForEach(ModelLibrarySort.allCases) { option in
+                Button {
+                    sort = option
+                } label: {
+                    if sort == option {
+                        Label(option.title, systemImage: "checkmark")
+                    } else {
+                        Text(option.title)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(sort.title)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 11)
+            .frame(height: 34)
+            .background(Color.primary.opacity(0.06), in: Capsule())
+        }
+        .accessibilityLabel("Sort models")
+        .accessibilityValue(sort.title)
     }
 
     private var filterSummary: String {
